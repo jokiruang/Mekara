@@ -1,3 +1,1 @@
-mod user;
-
-pub use user::{User, UserFactory};
+pub use crate::modules::accounts::infrastructure::models::{User, UserFactory};
