@@ -4,7 +4,7 @@ use laravel::model::{create, update};
 use super::error::repo_err;
 use super::models::User;
 use crate::modules::accounts::application::{AccountsError, NewUser, UserRepository};
-use crate::modules::accounts::domain;
+use crate::modules::accounts::domain::{self, Role};
 
 pub struct PgUserRepository;
 
@@ -59,6 +59,15 @@ impl UserRepository for PgUserRepository {
             .last_login_at(laravel::now())
             .await
             .map_err(repo_err)?;
+        Ok(())
+    }
+
+    async fn set_role(&self, user_id: u64, role: Role) -> Result<(), AccountsError> {
+        let mut user = User::find(user_id)
+            .await
+            .map_err(repo_err)?
+            .ok_or(AccountsError::UserNotFound)?;
+        update!(user { role: role.as_str() }).await.map_err(repo_err)?;
         Ok(())
     }
 }

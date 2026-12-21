@@ -14,7 +14,7 @@ impl Role {
         match self {
             Role::User => "user",
             Role::Admin => "admin",
-            Role::SuperAdmin => "super_admin",
+            Role::SuperAdmin => "SuperAdmin",
         }
     }
 
@@ -42,7 +42,7 @@ impl FromStr for Role {
         match value {
             "user" => Ok(Role::User),
             "admin" => Ok(Role::Admin),
-            "super_admin" => Ok(Role::SuperAdmin),
+            "SuperAdmin" => Ok(Role::SuperAdmin),
             other => Err(DomainError::InvalidRole(other.to_string())),
         }
     }

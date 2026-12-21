@@ -131,6 +131,14 @@ mod tests {
         async fn touch_last_login(&self, _user_id: u64) -> Result<(), AccountsError> {
             Ok(())
         }
+
+        async fn set_role(&self, user_id: u64, role: Role) -> Result<(), AccountsError> {
+            let mut users = self.users.lock().unwrap();
+            if let Some(user) = users.iter_mut().find(|u| u.id == user_id) {
+                user.role = role;
+            }
+            Ok(())
+        }
     }
 
     #[derive(Default)]

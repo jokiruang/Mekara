@@ -32,6 +32,8 @@ pub trait UserRepository: Send + Sync {
     fn link_google(&self, user_id: u64, google_id: &str) -> impl Future<Output = Result<(), AccountsError>> + Send;
 
     fn touch_last_login(&self, user_id: u64) -> impl Future<Output = Result<(), AccountsError>> + Send;
+
+    fn set_role(&self, user_id: u64, role: Role) -> impl Future<Output = Result<(), AccountsError>> + Send;
 }
 
 pub trait InvitationRepository: Send + Sync {

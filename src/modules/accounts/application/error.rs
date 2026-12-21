@@ -12,4 +12,8 @@ pub enum AccountsError {
     Domain(#[from] DomainError),
     #[error("kesalahan penyimpanan: {0}")]
     Repository(String),
+    #[error("user dengan email itu belum pernah login")]
+    UserNotFound,
+    #[error("user ini sudah Superadmin")]
+    AlreadySuperadmin,
 }
