@@ -1,0 +1,71 @@
+pub const IDLE_LIMIT_SECS: i64 = 30 * 60;
+pub const ABSOLUTE_LIMIT_SECS: i64 = 8 * 60 * 60;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SessionCheck {
+    Active,
+    Missing,
+    IdleExpired,
+    MaxExpired,
+}
+
+impl SessionCheck {
+    pub fn reason(&self) -> &'static str {
+        match self {
+            Self::Active => "aktif",
+            Self::Missing => "penanda sesi tidak ada",
+            Self::IdleExpired => "tidak aktif lebih dari 30 menit",
+            Self::MaxExpired => "sesi lebih dari 8 jam",
+        }
+    }
+}
+
+pub fn check_internal_session(login_at: Option<i64>, last_seen: Option<i64>, now: i64) -> SessionCheck {
+    let (Some(login_at), Some(last_seen)) = (login_at, last_seen) else {
+        return SessionCheck::Missing;
+    };
+
+    if now - login_at > ABSOLUTE_LIMIT_SECS {
+        SessionCheck::MaxExpired
+    } else if now - last_seen > IDLE_LIMIT_SECS {
+        SessionCheck::IdleExpired
+    } else {
+        SessionCheck::Active
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: i64 = 100_000;
+
+    #[test]
+    fn sesi_baru_aktif() {
+        assert_eq!(
+            check_internal_session(Some(NOW - 60), Some(NOW - 60), NOW),
+            SessionCheck::Active
+        );
+    }
+
+    #[test]
+    fn idle_lebih_30_menit_kedaluwarsa() {
+        assert_eq!(
+            check_internal_session(Some(NOW - 3_600), Some(NOW - 1_801), NOW),
+            SessionCheck::IdleExpired
+        );
+    }
+
+    #[test]
+    fn lebih_8_jam_kedaluwarsa_walau_aktif() {
+        assert_eq!(
+            check_internal_session(Some(NOW - 28_801), Some(NOW - 10), NOW),
+            SessionCheck::MaxExpired
+        );
+    }
+
+    #[test]
+    fn penanda_hilang_dianggap_kedaluwarsa() {
+        assert_eq!(check_internal_session(None, Some(NOW), NOW), SessionCheck::Missing);
+    }
+}

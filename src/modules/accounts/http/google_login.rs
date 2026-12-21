@@ -5,6 +5,8 @@ use laravel::prelude::*;
 use crate::modules::accounts::application::{AccountsError, GoogleProfile, LoginWithGoogle};
 use crate::modules::accounts::infrastructure::models::User;
 use crate::modules::accounts::infrastructure::{PgInvitationRepository, PgUserRepository};
+use crate::modules::audit::domain::{Action, ActivityEntry, Actor};
+use crate::modules::audit::http::{context_from, record};
 
 pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Redirect> {
     // Mekara hanya memakai Google.
@@ -12,7 +14,11 @@ pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Red
     social::redirect(provider)
 }
 
-pub async fn callback(Params(provider): Params<Provider>, auth: Auth<User>) -> laravel::Result<Redirect> {
+pub async fn callback(
+    Params(provider): Params<Provider>,
+    auth: Auth<User>,
+    request: Request,
+) -> laravel::Result<Redirect> {
     laravel::abort_unless(provider == Provider::GOOGLE, 404)?;
 
     let profile = social::user(provider).await?;
@@ -22,6 +28,10 @@ pub async fn callback(Params(provider): Params<Provider>, auth: Auth<User>) -> l
         verified_email: profile.verified_email().map(str::to_string),
         name: profile.name.clone(),
     };
+
+    // `input` berpindah ke use case, jadi konteks dan email disimpan dulu.
+    let ctx = context_from(&request);
+    let email = input.verified_email.clone();
 
     let login = LoginWithGoogle::new(&PgUserRepository, &PgInvitationRepository);
 
@@ -33,6 +43,15 @@ pub async fn callback(Params(provider): Params<Provider>, auth: Auth<User>) -> l
         }
         Err(error) => {
             tracing::warn!(%error, "login Google ditolak");
+            let mut entry = ActivityEntry::new(Action::new("auth.login_denied").expect("format aksi tetap"))
+                .from_request(ctx)
+                .with("alasan", error.to_string());
+            if let Some(email) = email {
+                entry = entry.with("email", email);
+            }
+            if let Err(err) = record(entry).await {
+                tracing::error!(error = %err, "gagal mencatat login ditolak");
+            }
             laravel::abort!(403);
         }
     };
@@ -45,6 +64,21 @@ pub async fn callback(Params(provider): Params<Provider>, auth: Auth<User>) -> l
     auth.login(&model).await?;
 
     if user.role.is_internal() {
+        let session = request.session()?;
+        let now = super::unix_now();
+        session.put("internal_login_at", now);
+        session.put("internal_last_seen", now);
+
+        let entry = ActivityEntry::new(Action::new("auth.login").expect("format aksi tetap"))
+            .by(Actor {
+                id: user.id,
+                email: user.email.clone(),
+                role: user.role.as_str().to_string(),
+            })
+            .from_request(ctx);
+        if let Err(err) = record(entry).await {
+            tracing::error!(error = %err, "gagal mencatat login");
+        }
         Ok(Redirect::to("/admin"))
     } else {
         Ok(Redirect::to("/home"))
