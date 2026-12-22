@@ -173,6 +173,18 @@ mod tests {
             self.accepted.lock().unwrap().push((invitation_id, user_id));
             Ok(())
         }
+
+        async fn create(&self, _email: &str, _invited_by: u64) -> Result<Invitation, AccountsError> {
+            unimplemented!()
+        }
+
+        async fn list_active(&self) -> Result<Vec<Invitation>, AccountsError> {
+            unimplemented!()
+        }
+
+        async fn revoke(&self, _id: u64) -> Result<bool, AccountsError> {
+            unimplemented!()
+        }
     }
 
     // ---------- Helper ----------
@@ -195,8 +207,6 @@ mod tests {
             google_id: google_id.map(str::to_string),
         }
     }
-
-    // ---------- Test ----------
 
     #[tokio::test]
     async fn user_baru_dibuat_dengan_role_user() {

@@ -26,6 +26,7 @@ pub fn configure() -> ApplicationBuilder {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });
+            middleware.append(crate::modules::settings::http::block_during_maintenance);
         })
 }
 

@@ -16,4 +16,14 @@ pub enum AccountsError {
     UserNotFound,
     #[error("user ini sudah Superadmin")]
     AlreadySuperadmin,
+    #[error("format email tidak valid")]
+    InvalidEmail,
+    #[error("email ini sudah menjadi Admin atau Superadmin")]
+    AlreadyInternal,
+    #[error("email ini sudah terdaftar sebagai siswa")]
+    AlreadyStudent,
+    #[error("email ini masih punya undangan aktif")]
+    AlreadyInvited,
+    #[error("undangan tidak ditemukan atau sudah tidak aktif")]
+    InvitationNotFound,
 }

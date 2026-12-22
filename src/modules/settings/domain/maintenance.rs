@@ -38,6 +38,16 @@ impl MaintenanceMode {
     pub fn message(&self) -> Option<&str> {
         self.message.as_deref()
     }
+
+    pub fn blocks(&self, path: &str) -> bool {
+        self.enabled && !is_emxempt_path(path)
+    }
+}
+
+const EXEMPT_PREFIXES: [&str; 4] = ["/admin/", "/auth/", "/webhooks/", "/build/"];
+
+pub fn is_emxempt_path(path: &str) -> bool {
+    path == "/admin" || EXEMPT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
 }
 
 #[cfg(test)]
@@ -60,5 +70,32 @@ mod tests {
     fn pesan_terlalu_panjang_ditolak() {
         let long = "a".repeat(501);
         assert_eq!(MaintenanceMode::on(&long), Err(SettingsDomainError::MessageTooLong));
+    }
+}
+
+#[test]
+fn maintenance_mati_tidak_memblokir() {
+    assert!(!MaintenanceMode::off().blocks("/"));
+}
+
+#[test]
+fn maintenance_nyala_memblokir_halaman_publik() {
+    let mode = MaintenanceMode::on("Perbaikan").unwrap();
+    assert!(mode.blocks("/"));
+    assert!(mode.blocks("/home"));
+    assert!(mode.blocks("/administrator"));
+}
+
+#[test]
+fn panel_login_webhook_aset_tetap_jalan() {
+    let mode = MaintenanceMode::on("Perbaikan").unwrap();
+    for path in [
+        "/admin",
+        "/admin/superadmin",
+        "/auth/google/callback",
+        "/webhooks/midtrans",
+        "/build/app.js",
+    ] {
+        assert!(!mode.blocks(path), "{path} harusnya tidak diblokir");
     }
 }

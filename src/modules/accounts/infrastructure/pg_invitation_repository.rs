@@ -1,4 +1,5 @@
 use laravel::db;
+use laravel::model::{create, update};
 
 use super::error::repo_err;
 use super::models::{AdminInvitation, User};
@@ -44,5 +45,44 @@ impl InvitationRepository for PgInvitationRepository {
         })
         .await
         .map_err(repo_err)
+    }
+
+    async fn create(&self, email: &str, invited_by: u64) -> Result<Invitation, AccountsError> {
+        let row = create!(AdminInvitation { email, invited_by }).await.map_err(repo_err)?;
+        Ok(Invitation {
+            id: row.id,
+            email: row.email,
+        })
+    }
+
+    async fn list_active(&self) -> Result<Vec<Invitation>, AccountsError> {
+        let rows = AdminInvitation::query()
+            .filter(AdminInvitation::revoked_at.is_null() & AdminInvitation::accepted_at.is_null())
+            .order_by(AdminInvitation::id.desc())
+            .get()
+            .await
+            .map_err(repo_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Invitation {
+                id: r.id,
+                email: r.email,
+            })
+            .collect())
+    }
+
+    async fn revoke(&self, id: u64) -> Result<bool, AccountsError> {
+        let Some(mut row) = AdminInvitation::find(id).await.map_err(repo_err)? else {
+            return Ok(false);
+        };
+        if row.accepted_at.is_some() || row.revoked_at.is_some() {
+            return Ok(false);
+        }
+        update!(row {
+            revoked_at: Some(laravel::now())
+        })
+        .await
+        .map_err(repo_err)?;
+        Ok(true)
     }
 }
