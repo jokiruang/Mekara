@@ -13,7 +13,10 @@ async fn user_baru_login_google_masuk_ke_home(app: Application) {
     let response = app.get("/auth/google/callback").await;
     response.assert_redirect_to("/home");
 
-    app.get("/home").with_cookies_from(&response).await.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&response)
+        .await
+        .assert_redirect_to("/dashboard");
 
     app.assert_database_has(
         "users",
@@ -45,5 +48,5 @@ async fn email_belum_terverifikasi_ditolak(app: Application) {
 
 #[laravel::test]
 async fn tamu_ditolak_di_admin(app: Application) {
-    app.get("/admin").await.assert_status(401);
+    app.get("/admin").await.assert_redirect_to("/login");
 }

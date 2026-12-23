@@ -174,11 +174,12 @@ mod tests {
             Ok(())
         }
 
-        async fn create(&self, _email: &str, _invited_by: u64) -> Result<Invitation, AccountsError> {
-            unimplemented!()
-        }
-
-        async fn list_active(&self) -> Result<Vec<Invitation>, AccountsError> {
+        async fn create(
+            &self,
+            _email: &str,
+            _phone: Option<&str>,
+            _invited_by: u64,
+        ) -> Result<Invitation, AccountsError> {
             unimplemented!()
         }
 

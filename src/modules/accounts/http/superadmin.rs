@@ -1,193 +1,221 @@
 use laravel::auth::Auth;
+use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use serde::Serialize;
+use serde::Deserialize;
+use serde_json::json;
 
-use super::current_actor;
+use super::{Operator, current_actor};
 use crate::models::User;
-use crate::modules::accounts::application::{AccountsError, ManageInvitations};
-use crate::modules::accounts::infrastructure::{PgInvitationRepository, PgUserRepository};
-use crate::modules::audit::application::AuditError;
-use crate::modules::audit::domain::{Action, ActivityEntry, Actor, RequestContext};
-use crate::modules::audit::http::{context_from, record};
-use crate::modules::audit::infrastructure::PgActivityLogRepository;
-use crate::modules::settings::application::{SetMaintenance, SetMaintenanceInput, SettingsError, SettingsRepository};
+use crate::modules::accounts::application::{
+    AccountsError, ManageInvitations, ManageMembers, MemberFilter, MemberRepository, StudentDetail,
+};
+use crate::modules::accounts::domain::AccountStatus;
+use crate::modules::accounts::infrastructure::{PgInvitationRepository, PgMemberRepository, PgUserRepository};
+use crate::modules::settings::application::SettingsRepository;
+use crate::modules::settings::domain::Closure;
 use crate::modules::settings::infrastructure::PgSettingsRepository;
+use crate::shared::http::{ApiResult, body, or_abort};
+use crate::shared::{AppError, PER_PAGE};
 
-#[laravel::input]
-pub struct InviteInput {
-    pub email: String,
-    pub reason: String,
+#[laravel::query]
+pub struct MemberQuery {
+    #[default]
+    q: String,
+    #[default]
+    source: String,
+    #[default]
+    status: String,
+    #[default = 1]
+    page: u32,
 }
 
-#[laravel::input]
-pub struct ReasonInput {
-    pub reason: String,
+#[derive(Deserialize)]
+struct InviteInput {
+    email: String,
+    #[serde(default)]
+    phone: String,
+    reason: String,
 }
 
-#[laravel::input]
-pub struct MaintenanceInput {
-    pub enable: bool,
-    pub message: String,
-    pub reason: String,
+#[derive(Deserialize)]
+struct ReasonInput {
+    reason: String,
 }
 
-#[derive(Serialize)]
-pub struct InvitationDto {
-    pub id: u64,
-    pub email: String,
+#[derive(Deserialize)]
+struct StatusInput {
+    status: String,
+    reason: String,
 }
 
-#[derive(Serialize)]
-pub struct MaintenanceDto {
-    pub enabled: bool,
-    pub message: Option<String>,
+#[derive(Deserialize)]
+struct ClosureInput {
+    enable: bool,
+    reason: String,
 }
 
-#[derive(Serialize)]
-pub struct ApiResult {
-    pub ok: bool,
-    pub problems: Vec<String>,
+impl From<AccountsError> for AppError {
+    fn from(error: AccountsError) -> Self {
+        match error {
+            AccountsError::Repository(message) => Self::System(message),
+            other => Self::invalid(other.to_string()),
+        }
+    }
 }
 
-impl ApiResult {
-    fn ok() -> Json<Self> {
-        Json(Self {
-            ok: true,
-            problems: vec![],
+fn parse_status(value: &str) -> Result<AccountStatus, AppError> {
+    value
+        .parse()
+        .map_err(|_| AppError::invalid("Status akun tidak dikenal."))
+}
+
+pub async fn users(Query(query): Query<MemberQuery>) -> laravel::Result<Page> {
+    let filters = json!({ "q": query.q, "source": query.source, "status": query.status });
+    let filter = MemberFilter {
+        q: query.q,
+        source: query.source,
+        status: query.status,
+        page: query.page,
+        limit: PER_PAGE,
+    };
+    let users = or_abort(PgMemberRepository.students(&filter).await)?;
+    Ok(inertia::render("Admin/Users/Index", props! { users, filters }))
+}
+
+pub async fn user(Params(id): Params<u64>) -> laravel::Result<Json<StudentDetail>> {
+    Ok(Json(or_abort(PgMemberRepository.student(id).await)?))
+}
+
+pub async fn user_status(
+    Params(id): Params<u64>,
+    auth: Auth<User>,
+    request: Request,
+) -> laravel::Result<Json<ApiResult>> {
+    let operator = Operator::from(&auth, &request).await?;
+    let StatusInput { status, reason } = body(&request)?;
+    let entry = operator
+        .entry("user.status")
+        .on("user", id)
+        .because(&reason)
+        .with("status", &status);
+    operator
+        .run(entry, async {
+            ManageMembers::new(&PgMemberRepository)
+                .set_student_status(id, parse_status(&status)?)
+                .await?;
+            Ok(ApiResult::ok(id))
         })
-    }
-
-    fn fail(problems: Vec<String>) -> Json<Self> {
-        Json(Self { ok: false, problems })
-    }
-}
-
-async fn audit_first(
-    actor: &Actor,
-    action: &str,
-    reason: &str,
-    target: String,
-    ctx: RequestContext,
-) -> Result<(), Vec<String>> {
-    let entry = ActivityEntry::new(Action::new(action).expect("format aksi tetap"))
-        .by(actor.clone())
-        .because(reason)
-        .with("target", target)
-        .from_request(ctx);
-    match record(entry).await {
-        Ok(()) => Ok(()),
-        Err(AuditError::ReasonRequired) => Err(vec!["alasan wajib diisi".to_string()]),
-        Err(err) => {
-            tracing::error!(error = %err, "gagal mencatat aksi sensitif");
-            Err(vec!["gagal mencatat log, aksi dibatalkan".to_string()])
-        }
-    }
-}
-
-fn accounts_failure(err: AccountsError) -> laravel::Result<Json<ApiResult>> {
-    if let AccountsError::Repository(e) = &err {
-        tracing::error!(error = %e, "gagal mengakses akun");
-        laravel::abort!(500);
-    }
-    Ok(ApiResult::fail(vec![err.to_string()]))
-}
-
-pub async fn invitations(_auth: Auth<User>) -> laravel::Result<Json<Vec<InvitationDto>>> {
-    match ManageInvitations::new(&PgUserRepository, &PgInvitationRepository)
-        .list()
         .await
-    {
-        Ok(list) => Ok(Json(
-            list.into_iter()
-                .map(|i| InvitationDto {
-                    id: i.id,
-                    email: i.email,
-                })
-                .collect(),
-        )),
-        Err(e) => {
-            tracing::error!(error = %e, "gagal memuat undangan");
-            laravel::abort!(500)
-        }
-    }
+}
+
+pub async fn admins(auth: Auth<User>, Query(query): Query<MemberQuery>) -> laravel::Result<Page> {
+    let actor = current_actor(&auth).await?;
+    let filters = json!({ "q": query.q, "status": query.status });
+    let filter = MemberFilter {
+        q: query.q,
+        status: query.status,
+        page: query.page,
+        limit: PER_PAGE,
+        ..MemberFilter::default()
+    };
+    let admins = or_abort(PgMemberRepository.admins(&filter, actor.id).await)?;
+    Ok(inertia::render("Admin/Admins/Index", props! { admins, filters }))
+}
+
+pub async fn admin_status(
+    Params(id): Params<u64>,
+    auth: Auth<User>,
+    request: Request,
+) -> laravel::Result<Json<ApiResult>> {
+    let operator = Operator::from(&auth, &request).await?;
+    let StatusInput { status, reason } = body(&request)?;
+    let entry = operator
+        .entry("admin.status")
+        .on("user", id)
+        .because(&reason)
+        .with("status", &status);
+    operator
+        .run(entry, async {
+            ManageMembers::new(&PgMemberRepository)
+                .set_admin_status(operator.actor.id, id, parse_status(&status)?)
+                .await?;
+            Ok(ApiResult::ok(id))
+        })
+        .await
 }
 
 pub async fn invite(auth: Auth<User>, request: Request) -> laravel::Result<Json<ApiResult>> {
-    let actor = current_actor(&auth).await?;
-    let InviteInput { email, reason } = request.json()?;
-    if let Err(problems) = audit_first(&actor, "admin.invite", &reason, email.clone(), context_from(&request)).await {
-        return Ok(ApiResult::fail(problems));
-    }
-    match ManageInvitations::new(&PgUserRepository, &PgInvitationRepository)
-        .invite(&email, actor.id)
+    let operator = Operator::from(&auth, &request).await?;
+    let InviteInput { email, phone, reason } = body(&request)?;
+    let entry = operator
+        .entry("admin.invite")
+        .on("invitation", "")
+        .because(&reason)
+        .with("email", &email);
+    operator
+        .run(entry, async {
+            let phone = Some(phone.trim()).filter(|phone| !phone.is_empty());
+            if phone.is_some_and(|phone| phone.len() > 20) {
+                return Err(AppError::invalid("Nomor telepon maksimal 20 karakter."));
+            }
+            let invitation = ManageInvitations::new(&PgUserRepository, &PgInvitationRepository)
+                .invite(&email, phone, operator.actor.id)
+                .await?;
+            Ok(ApiResult::ok(invitation.id))
+        })
         .await
-    {
-        Ok(_) => Ok(ApiResult::ok()),
-        Err(e) => accounts_failure(e),
-    }
 }
 
 pub async fn revoke(Params(id): Params<u64>, auth: Auth<User>, request: Request) -> laravel::Result<Json<ApiResult>> {
-    let actor = current_actor(&auth).await?;
-    let ReasonInput { reason } = request.json()?;
-    if let Err(problems) = audit_first(
-        &actor,
-        "admin.invitation_revoke",
-        &reason,
-        id.to_string(),
-        context_from(&request),
-    )
-    .await
-    {
-        return Ok(ApiResult::fail(problems));
-    }
-    match ManageInvitations::new(&PgUserRepository, &PgInvitationRepository)
-        .revoke(id)
+    let operator = Operator::from(&auth, &request).await?;
+    let ReasonInput { reason } = body(&request)?;
+    let entry = operator
+        .entry("admin.invitation_revoke")
+        .on("invitation", id)
+        .because(&reason);
+    operator
+        .run(entry, async {
+            ManageInvitations::new(&PgUserRepository, &PgInvitationRepository)
+                .revoke(id)
+                .await?;
+            Ok(ApiResult::ok(id))
+        })
         .await
-    {
-        Ok(()) => Ok(ApiResult::ok()),
-        Err(e) => accounts_failure(e),
-    }
 }
 
-pub async fn maintenance(_auth: Auth<User>) -> laravel::Result<Json<MaintenanceDto>> {
-    match PgSettingsRepository.get_maintenance_mode().await {
-        Ok(mode) => Ok(Json(MaintenanceDto {
-            enabled: mode.is_enabled(),
-            message: mode.message().map(str::to_string),
-        })),
-        Err(e) => {
-            tracing::error!(error = %e, "gagal membaca maintenance");
-            laravel::abort!(500)
-        }
-    }
+pub async fn settings() -> laravel::Result<Page> {
+    let mode = or_abort(PgSettingsRepository.get_site_mode().await.map_err(AppError::system))?;
+    Ok(inertia::render(
+        "Admin/Settings/Index",
+        props! { maintenance => mode.maintenance, coming_soon => mode.coming_soon },
+    ))
 }
 
 pub async fn update_maintenance(auth: Auth<User>, request: Request) -> laravel::Result<Json<ApiResult>> {
-    let actor = current_actor(&auth).await?;
-    let MaintenanceInput {
-        enable,
-        message,
-        reason,
-    } = request.json()?;
-    let input = SetMaintenanceInput {
-        actor,
-        enable,
-        message,
-        reason,
-        context: context_from(&request),
+    update_closure(&auth, &request, Closure::Maintenance).await
+}
+
+pub async fn update_coming_soon(auth: Auth<User>, request: Request) -> laravel::Result<Json<ApiResult>> {
+    update_closure(&auth, &request, Closure::ComingSoon).await
+}
+
+async fn update_closure(auth: &Auth<User>, request: &Request, closure: Closure) -> laravel::Result<Json<ApiResult>> {
+    let operator = Operator::from(auth, request).await?;
+    let ClosureInput { enable, reason } = body(request)?;
+    let action = match (closure, enable) {
+        (Closure::Maintenance, true) => "maintenance.enable",
+        (Closure::Maintenance, false) => "maintenance.disable",
+        (Closure::ComingSoon, true) => "coming_soon.enable",
+        (Closure::ComingSoon, false) => "coming_soon.disable",
     };
-    match SetMaintenance::new(&PgSettingsRepository, &PgActivityLogRepository)
-        .execute(input)
+    let entry = operator.entry(action).on("site_settings", 1).because(&reason);
+    operator
+        .run(entry, async {
+            PgSettingsRepository
+                .set_closure(closure, enable, operator.actor.id)
+                .await
+                .map_err(AppError::system)?;
+            Ok(ApiResult::ok(1))
+        })
         .await
-    {
-        Ok(_) => Ok(ApiResult::ok()),
-        Err(SettingsError::Forbidden) => laravel::abort!(403),
-        Err(SettingsError::Audit(AuditError::ReasonRequired)) => Ok(ApiResult::fail(vec!["alasan wajib diisi".into()])),
-        Err(SettingsError::Domain(e)) => Ok(ApiResult::fail(vec![e.to_string()])),
-        Err(e) => {
-            tracing::error!(error = %e, "gagal mengubah maintenance");
-            laravel::abort!(500)
-        }
-    }
 }

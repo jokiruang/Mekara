@@ -41,7 +41,11 @@ pub trait InvitationRepository: Send + Sync {
 
     fn accept(&self, invitation_id: u64, user_id: u64) -> impl Future<Output = Result<(), AccountsError>> + Send;
 
-    fn create(&self, email: &str, invited_by: u64) -> impl Future<Output = Result<Invitation, AccountsError>> + Send;
-    fn list_active(&self) -> impl Future<Output = Result<Vec<Invitation>, AccountsError>> + Send;
+    fn create(
+        &self,
+        email: &str,
+        phone: Option<&str>,
+        invited_by: u64,
+    ) -> impl Future<Output = Result<Invitation, AccountsError>> + Send;
     fn revoke(&self, id: u64) -> impl Future<Output = Result<bool, AccountsError>> + Send;
 }

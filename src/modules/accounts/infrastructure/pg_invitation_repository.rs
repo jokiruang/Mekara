@@ -47,28 +47,18 @@ impl InvitationRepository for PgInvitationRepository {
         .map_err(repo_err)
     }
 
-    async fn create(&self, email: &str, invited_by: u64) -> Result<Invitation, AccountsError> {
-        let row = create!(AdminInvitation { email, invited_by }).await.map_err(repo_err)?;
+    async fn create(&self, email: &str, phone: Option<&str>, invited_by: u64) -> Result<Invitation, AccountsError> {
+        let row = create!(AdminInvitation {
+            email,
+            phone: phone.map(str::to_string),
+            invited_by,
+        })
+        .await
+        .map_err(repo_err)?;
         Ok(Invitation {
             id: row.id,
             email: row.email,
         })
-    }
-
-    async fn list_active(&self) -> Result<Vec<Invitation>, AccountsError> {
-        let rows = AdminInvitation::query()
-            .filter(AdminInvitation::revoked_at.is_null() & AdminInvitation::accepted_at.is_null())
-            .order_by(AdminInvitation::id.desc())
-            .get()
-            .await
-            .map_err(repo_err)?;
-        Ok(rows
-            .into_iter()
-            .map(|r| Invitation {
-                id: r.id,
-                email: r.email,
-            })
-            .collect())
     }
 
     async fn revoke(&self, id: u64) -> Result<bool, AccountsError> {

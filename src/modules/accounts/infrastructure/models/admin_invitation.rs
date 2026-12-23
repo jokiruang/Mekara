@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 pub struct AdminInvitation {
     pub id: u64,
     pub email: String,
+    pub phone: Option<String>,
     pub invited_by: Option<u64>,
     pub accepted_at: Option<Timestamp>,
     pub revoked_at: Option<Timestamp>,

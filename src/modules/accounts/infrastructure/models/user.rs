@@ -21,6 +21,12 @@ pub struct User {
     #[default]
     pub status: String,
     pub last_login_at: Option<Timestamp>,
+    pub phone: Option<String>,
+    pub school: Option<String>,
+    pub domicile: Option<String>,
+    pub referral_source: Option<String>,
+    pub referral_note: Option<String>,
+    pub onboarded_at: Option<Timestamp>,
     pub provider: Option<Provider>,
     pub provider_id: Option<String>,
     pub created_at: Timestamp,

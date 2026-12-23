@@ -11,7 +11,7 @@ impl<'a, U: UserRepository, I: InvitationRepository> ManageInvitations<'a, U, I>
         Self { users, invitations }
     }
 
-    pub async fn invite(&self, email: &str, by: u64) -> Result<Invitation, AccountsError> {
+    pub async fn invite(&self, email: &str, phone: Option<&str>, by: u64) -> Result<Invitation, AccountsError> {
         let email = email.trim().to_lowercase();
         let valid = email
             .split_once('@')
@@ -29,11 +29,7 @@ impl<'a, U: UserRepository, I: InvitationRepository> ManageInvitations<'a, U, I>
         if self.invitations.find_by_email(&email).await?.is_some() {
             return Err(AccountsError::AlreadyInvited);
         }
-        self.invitations.create(&email, by).await
-    }
-
-    pub async fn list(&self) -> Result<Vec<Invitation>, AccountsError> {
-        self.invitations.list_active().await
+        self.invitations.create(&email, phone, by).await
     }
 
     pub async fn revoke(&self, id: u64) -> Result<(), AccountsError> {

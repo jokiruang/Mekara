@@ -1,5 +1,11 @@
 pub const IDLE_LIMIT_SECS: i64 = 30 * 60;
 pub const ABSOLUTE_LIMIT_SECS: i64 = 8 * 60 * 60;
+pub const CONFIRMATION_LIMIT_SECS: i64 = 15 * 60;
+
+/// Gate G7: login Google terakhir lebih dari 15 menit harus diulang sebelum aksi sensitif.
+pub fn needs_confirmation(confirmed_at: Option<i64>, now: i64) -> bool {
+    confirmed_at.is_none_or(|at| now - at > CONFIRMATION_LIMIT_SECS)
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionCheck {
@@ -46,6 +52,13 @@ mod tests {
             check_internal_session(Some(NOW - 60), Some(NOW - 60), NOW),
             SessionCheck::Active
         );
+    }
+
+    #[test]
+    fn konfirmasi_berlaku_15_menit() {
+        assert!(!needs_confirmation(Some(NOW - 900), NOW));
+        assert!(needs_confirmation(Some(NOW - 901), NOW));
+        assert!(needs_confirmation(None, NOW));
     }
 
     #[test]

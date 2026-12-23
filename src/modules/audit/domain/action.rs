@@ -1,11 +1,13 @@
 use super::error::AuditDomainError;
 
-const SENSITIVE_PREFIXES: [&str; 5] = [
+const SENSITIVE_PREFIXES: [&str; 7] = [
     "data.export",
     "payment.refund",
     "access.revoke",
     "admin.",
+    "user.",
     "maintenance.",
+    "coming_soon.",
 ];
 
 #[derive(Debug, PartialEq, Clone, Eq)]

@@ -2,6 +2,8 @@ use laravel::auth::Auth;
 use laravel::auth::social::{self, Provider};
 use laravel::prelude::*;
 
+use super::home;
+
 use crate::modules::accounts::application::{AccountsError, GoogleProfile, LoginWithGoogle};
 use crate::modules::accounts::infrastructure::models::User;
 use crate::modules::accounts::infrastructure::{PgInvitationRepository, PgUserRepository};
@@ -11,7 +13,9 @@ use crate::modules::audit::http::{context_from, record};
 pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Redirect> {
     // Mekara hanya memakai Google.
     laravel::abort_unless(provider == Provider::GOOGLE, 404)?;
-    social::redirect(provider)
+    social::provider(provider)
+        .with([("prompt", "select_account")])
+        .redirect()
 }
 
 pub async fn callback(
@@ -22,6 +26,11 @@ pub async fn callback(
     laravel::abort_unless(provider == Provider::GOOGLE, 404)?;
 
     let profile = social::user(provider).await?;
+
+    if let Some(user) = auth.user().await? {
+        let confirmed = super::reauth::finish(&auth, &request, &user, &profile.id).await?;
+        return Ok(confirmed.unwrap_or_else(|| Redirect::to("/home")));
+    }
 
     let input = GoogleProfile {
         google_id: profile.id.clone(),
@@ -68,6 +77,7 @@ pub async fn callback(
         let now = super::unix_now();
         session.put("internal_login_at", now);
         session.put("internal_last_seen", now);
+        session.put(super::CONFIRMED_AT, now);
 
         let entry = ActivityEntry::new(Action::new("auth.login").expect("format aksi tetap"))
             .by(Actor {
@@ -81,6 +91,6 @@ pub async fn callback(
         }
         Ok(Redirect::to("/admin"))
     } else {
-        Ok(Redirect::to("/home"))
+        Ok(Redirect::intended(home::show, ()))
     }
 }
