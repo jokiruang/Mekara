@@ -31,9 +31,9 @@ const shown = computed(() => {
 });
 const scores = computed(() => shown.value.map(accuracyOf).filter((value) => value !== null));
 const stats = computed(() => [
-    { label: 'Skor terbaru', value: persen(scores.value.at(-1) ?? null) },
-    { label: 'Skor tertinggi', value: persen(scores.value.length ? Math.max(...scores.value) : null) },
-    { label: 'Rata-rata', value: persen(average(scores.value)) },
+    { label: 'Skor terbaru', value: persen(scores.value.at(-1) ?? 0) },
+    { label: 'Skor tertinggi', value: persen(scores.value.length ? Math.max(...scores.value) : 0) },
+    { label: 'Rata-rata', value: persen(average(scores.value) ?? 0) },
     { label: 'Tryout dikerjakan', value: String(shown.value.length) },
 ]);
 const subtests = computed(() => bySubtest(shown.value));

@@ -27,8 +27,8 @@ const scores = computed(() => props.tracker.map(accuracyOf).filter((value) => va
 const stats = computed(() => [
     { label: 'Tryout dimiliki', value: String(props.contents.length) },
     { label: 'Tryout selesai', value: String(props.tracker.length) },
-    { label: 'Skor terbaru', value: persen(scores.value.at(-1) ?? null) },
-    { label: 'Rata-rata skor', value: persen(average(scores.value)) },
+    { label: 'Skor terbaru', value: persen(scores.value.at(-1) ?? 0) },
+    { label: 'Rata-rata skor', value: persen(average(scores.value) ?? 0) },
 ]);
 </script>
 
