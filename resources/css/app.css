@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/outfit/wght.css';
 
 @source '../js';
 
@@ -7,8 +9,541 @@
 @source not '../../target';
 
 @theme {
-    --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-outfit: 'Outfit Variable', ui-sans-serif, system-ui, sans-serif;
+
+    --color-blue-50: #eef0ff;
+    --color-blue-100: #d8dbff;
+    --color-blue-200: #b4bbff;
+    --color-blue-300: #939fff;
+    --color-blue-400: #7185ff;
+    --color-blue-500: #4b6aff;
+    --color-blue-600: #0150fe;
+    --color-blue-700: #013dc9;
+    --color-blue-800: #002583;
+    --color-blue-900: #000b3a;
+
+    --color-gray-50: #f1f1f1;
+    --color-gray-100: #dadada;
+    --color-gray-200: #b7b7b7;
+    --color-gray-300: #999999;
+    --color-gray-400: #7e7e7e;
+    --color-gray-500: #656565;
+    --color-gray-600: #4d4d4d;
+    --color-gray-700: #383838;
+    --color-gray-800: #242424;
+    --color-gray-900: #000000;
+
+    --color-yellow-50: #ffefd7;
+    --color-yellow-100: #ffdfab;
+    --color-yellow-200: #ffc830;
+    --color-yellow-300: #eab500;
+    --color-yellow-500: #a88100;
+    --color-yellow-600: #846500;
+
+    --color-red-50: #ffedec;
+    --color-red-100: #ffd1d0;
+    --color-red-400: #ff3d33;
+    --color-red-500: #ea1c00;
+    --color-red-600: #be1400;
+
+    --color-green-50: #bfffde;
+    --color-green-400: #12a573;
+    --color-green-500: #0e8a60;
+    --color-green-600: #096e4b;
+
+    --color-purple-50: #f2effd;
+    --color-purple-600: #7a39ea;
+
+    --color-orange-50: #ffede9;
+    --color-orange-400: #fe6e02;
+    --color-orange-500: #dd5f01;
+
+    /* Kurva gerak yang sama dengan token motion Ant Design. */
+    --ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+    --ease-out-circ: cubic-bezier(0.08, 0.82, 0.17, 1);
+    --ease-in-out-circ: cubic-bezier(0.78, 0.14, 0.15, 0.86);
+    --ease-out-back: cubic-bezier(0.12, 0.4, 0.29, 1.46);
+    --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-quint: cubic-bezier(0.755, 0.05, 0.855, 0.06);
+
+    --radius-md: 6px;
+    --radius-lg: 8px;
+}
+
+@layer base {
+    body {
+        @apply bg-white font-sans text-sm text-gray-800 antialiased;
+        letter-spacing: 0.005em;
+        line-height: 1.5;
+    }
+
+    button:not(:disabled),
+    summary,
+    select {
+        cursor: pointer;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-blue-500);
+        outline-offset: 2px;
+    }
+
+    input[type='checkbox'] {
+        @apply inline-grid shrink-0 cursor-pointer appearance-none place-content-center rounded border border-gray-200 bg-white transition-colors duration-200 checked:border-blue-600 checked:bg-blue-600 hover:border-blue-600 disabled:cursor-not-allowed;
+    }
+
+    input[type='checkbox']::before {
+        content: '';
+        @apply h-2 w-[5px] border-r-2 border-b-2 border-white opacity-0;
+        transform: rotate(45deg) scale(0);
+        transition:
+            transform 0.1s var(--ease-in-quint),
+            opacity 0.1s;
+    }
+
+    input[type='checkbox']:checked::before {
+        opacity: 1;
+        transform: rotate(45deg) scale(1) translate(-1px, -1px);
+        transition: transform 0.2s var(--ease-out-back) 0.1s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after,
+        ::backdrop {
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
+}
+
+@layer components {
+    .field {
+        @apply block w-full rounded-md border border-gray-100 bg-white px-3 py-2 text-sm text-gray-800 placeholder:text-gray-400 disabled:bg-gray-50 pointer-coarse:text-base;
+    }
+
+    .field,
+    .neo-field {
+        transition:
+            border-color 0.2s var(--ease-in-out),
+            box-shadow 0.2s var(--ease-in-out),
+            background-color 0.2s var(--ease-in-out);
+    }
+
+    .field:not(:disabled):hover,
+    .neo-field:not(:disabled):hover {
+        @apply border-blue-500;
+    }
+
+    .field:focus,
+    .field:focus-within,
+    .neo-field:focus {
+        @apply border-blue-600 outline-none;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
+    }
+
+    .field input:focus-visible {
+        outline: none;
+    }
+
+    .card {
+        @apply rounded-lg border border-gray-100 bg-white p-4 sm:p-5;
+    }
+
+    .card-title {
+        @apply text-base font-semibold text-gray-800;
+    }
+
+    /* Gaya halaman siswa: garis gelap yang lebih tebal di bawah dan kanan. */
+    .neo-card {
+        @apply rounded-xl border border-r-[3px] border-b-[3px] border-gray-800 bg-white;
+    }
+
+    .neo-badge {
+        @apply inline-flex items-center rounded-lg border-r-2 border-b-2 border-gray-800 bg-yellow-200 px-3 py-2 font-semibold whitespace-nowrap;
+    }
+
+    .neo-field {
+        @apply block w-full rounded-lg border border-r-2 border-b-2 border-gray-400 bg-white px-4 py-3 text-sm text-gray-800 placeholder:text-gray-400 disabled:bg-gray-50 disabled:text-gray-500 pointer-coarse:text-base;
+    }
+
+    .page {
+        @apply mx-auto w-full max-w-[1328px] px-4 sm:px-6;
+    }
+
+    .page-title {
+        @apply text-xl leading-tight font-semibold;
+    }
+}
+
+/* Gerak komponen, mengikuti Ant Design (modal, dropdown, drawer, collapse) dan sidebar shadcn. */
+@layer components {
+    .motion-control {
+        transition:
+            color 0.2s var(--ease-in-out),
+            background-color 0.2s var(--ease-in-out),
+            border-color 0.2s var(--ease-in-out),
+            opacity 0.2s var(--ease-in-out);
+    }
+
+    .motion-bar {
+        transition: width 0.4s var(--ease-out-circ);
+        animation: bar-in 0.6s var(--ease-out-circ);
+    }
+
+    .motion-alert {
+        animation: alert-in 0.3s var(--ease-in-out-circ);
+    }
+
+    .icon-trigger {
+        @apply -ml-2 size-10 items-center justify-center rounded-md transition-colors duration-200 hover:bg-gray-50;
+    }
+
+    .spinner {
+        @apply inline-block shrink-0 rounded-full border-2 border-current border-r-transparent;
+        animation: spin 0.8s linear infinite;
+    }
+
+    .collapse-panel {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 0.3s var(--ease-in-out);
+    }
+
+    .collapse-panel[data-open='true'] {
+        grid-template-rows: 1fr;
+    }
+
+    .collapse-panel > * {
+        min-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+            opacity 0.3s var(--ease-in-out),
+            visibility 0.3s;
+    }
+
+    .collapse-panel[data-open='true'] > * {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .drawer {
+        height: 100dvh;
+        max-height: none;
+        max-width: 85vw;
+        translate: var(--drawer-from) 0;
+        transition:
+            translate 0.3s var(--ease-in-out),
+            overlay 0.3s allow-discrete,
+            display 0.3s allow-discrete;
+    }
+
+    .drawer-left {
+        --drawer-from: -100%;
+        margin-left: 0;
+    }
+
+    .drawer-right {
+        --drawer-from: 100%;
+        margin-left: auto;
+        margin-right: 0;
+    }
+
+    .drawer[open] {
+        translate: 0 0;
+    }
+
+    .drawer::backdrop {
+        background: rgb(0 0 0 / 0);
+        transition:
+            background-color 0.3s,
+            overlay 0.3s allow-discrete,
+            display 0.3s allow-discrete;
+    }
+
+    .drawer[open]::backdrop {
+        background: rgb(0 0 0 / 0.5);
+    }
+
+    @starting-style {
+        .drawer[open] {
+            translate: var(--drawer-from) 0;
+        }
+
+        .drawer[open]::backdrop {
+            background: rgb(0 0 0 / 0);
+        }
+    }
+}
+
+.table-select-all {
+    display: none;
+}
+
+/* Di tabel sempit setiap baris menjadi kartu. Yang diukur lebar tabel, bukan layar, karena sidebar bisa diciutkan.
+   Di luar @layer supaya menang atas kelas utility di sel tabel. */
+@container table (width < 50rem) {
+    .table-select-all {
+        display: flex;
+    }
+
+    .table-cards,
+    .table-cards tbody {
+        display: block;
+    }
+
+    .table-cards thead {
+        display: none;
+    }
+
+    .table-cards tbody {
+        @apply space-y-3;
+    }
+
+    .table-cards tbody tr {
+        @apply relative block rounded-lg border border-gray-100 py-2;
+    }
+
+    .table-cards tbody td {
+        @apply flex items-start justify-between gap-4 px-4 py-1.5 text-right wrap-anywhere;
+    }
+
+    .table-cards td[data-label]::before {
+        content: attr(data-label);
+        @apply shrink-0 text-xs leading-[1.75] font-normal text-gray-500;
+    }
+
+    .table-cards tr:has(.cell-actions) td[data-label]:not(td[data-label] ~ td[data-label]) {
+        @apply pr-14;
+    }
+
+    .table-cards tr:has(.cell-select) td[data-label]:not(td[data-label] ~ td[data-label]) {
+        @apply pl-11;
+    }
+
+    .table-cards tbody .cell-select {
+        @apply absolute top-3.5 left-0;
+        padding-block: 0;
+    }
+
+    .table-cards tbody .cell-actions {
+        @apply absolute top-1 right-1 p-0;
+    }
+
+    .table-cards tbody .row-empty {
+        @apply border-0;
+    }
+
+    .table-cards .row-empty td {
+        @apply justify-center text-center;
+    }
+}
+
+@container table (34rem <= width < 50rem) {
+    .table-cards tbody tr:not(.row-empty) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .table-cards tbody td[data-label]:nth-of-type(n) {
+        padding-inline: 16px;
+    }
+
+    .table-cards tr:has(.cell-actions) td[data-label]:not(td[data-label] ~ td[data-label]),
+    .table-cards tr:has(.cell-select) td[data-label]:not(td[data-label] ~ td[data-label]) {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+
+    .table-cards tr:has(.cell-select) td[data-label]:not(td[data-label] ~ td[data-label]) {
+        padding-left: 44px;
+    }
+}
+
+[data-motion='zoom-enter'] {
+    animation: zoom-in 0.3s var(--ease-out-circ);
+}
+
+[data-motion='zoom-leave'] {
+    animation: zoom-in 0.2s var(--ease-in-out-circ) reverse forwards;
+}
+
+[data-motion='slide-enter'] {
+    animation: slide-in 0.3s var(--ease-out-quint);
+}
+
+[data-motion='slide-leave'] {
+    animation: slide-in 0.25s var(--ease-in-out) reverse forwards;
+}
+
+[data-motion$='-enter']::backdrop {
+    animation: fade-in 0.3s;
+}
+
+[data-motion$='-leave']::backdrop {
+    animation: fade-in 0.2s reverse forwards;
+}
+
+.fade-enter-active,
+.fade-leave-active {
+    transition: opacity 0.2s var(--ease-in-out);
+}
+
+.slide-down-enter-active,
+.slide-down-leave-active {
+    transform-origin: top;
+    transition:
+        transform 0.2s var(--ease-out-quint),
+        opacity 0.2s var(--ease-out-quint);
+}
+
+.slide-down-leave-active {
+    pointer-events: none;
+    transition-timing-function: var(--ease-in-quint);
+}
+
+.slide-down-enter-from,
+.slide-down-leave-to {
+    opacity: 0;
+    transform: scaleY(0.8);
+}
+
+.tip-enter-active,
+.tip-leave-active {
+    transform-origin: left;
+    transition:
+        scale 0.1s var(--ease-out-circ),
+        opacity 0.1s var(--ease-out-circ);
+}
+
+.fade-enter-from,
+.fade-leave-to {
+    opacity: 0;
+}
+
+.tip-enter-from,
+.tip-leave-to {
+    opacity: 0;
+    scale: 0.8;
+}
+
+.grow-enter-active,
+.grow-leave-active {
+    transition:
+        width 0.3s var(--ease-in-out),
+        margin 0.3s var(--ease-in-out),
+        opacity 0.3s var(--ease-in-out);
+}
+
+.grow-enter-from,
+.grow-leave-to {
+    margin-right: -8px;
+    opacity: 0;
+    width: 0;
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes zoom-in {
+    from {
+        opacity: 0;
+        transform: scale(0.2);
+    }
+}
+
+@keyframes slide-in {
+    from {
+        transform: translateX(100%);
+    }
+}
+
+@keyframes alert-in {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes bar-in {
+    from {
+        width: 0;
+    }
+}
+
+@keyframes spin {
+    to {
+        rotate: 360deg;
+    }
+}
+
+/* Chrome dan Edge bisa menganimasikan daftar pilihan bawaan. Browser lain memakai tampilan aslinya. */
+@supports (appearance: base-select) {
+    @media (pointer: fine) {
+        select:is(.field, .neo-field),
+        select:is(.field, .neo-field)::picker(select) {
+            appearance: base-select;
+        }
+
+        select:is(.field, .neo-field)::picker-icon {
+            display: none;
+        }
+
+        select:is(.field, .neo-field)::picker(select) {
+            margin-block: 4px;
+            max-height: 280px;
+            padding: 4px;
+            border: 1px solid var(--color-gray-100);
+            border-radius: 8px;
+            background: white;
+            box-shadow: 0 6px 16px rgb(0 0 0 / 0.1);
+            opacity: 0;
+            transform: scaleY(0.8);
+            transform-origin: top;
+            transition:
+                transform 0.2s var(--ease-out-quint),
+                opacity 0.2s var(--ease-out-quint),
+                overlay 0.2s allow-discrete,
+                display 0.2s allow-discrete;
+        }
+
+        select:is(.field, .neo-field):open::picker(select) {
+            opacity: 1;
+            transform: none;
+        }
+
+        @starting-style {
+            select:is(.field, .neo-field):open::picker(select) {
+                opacity: 0;
+                transform: scaleY(0.8);
+            }
+        }
+
+        select:is(.field, .neo-field) option {
+            padding: 8px 12px;
+            border-radius: 6px;
+            transition: background-color 0.2s;
+        }
+
+        select:is(.field, .neo-field) option:is(:hover, :focus-visible) {
+            background: var(--color-gray-50);
+            outline: none;
+        }
+
+        select:is(.field, .neo-field) option:checked {
+            background: var(--color-blue-50);
+            font-weight: 600;
+        }
+
+        select:is(.field, .neo-field) option::checkmark {
+            display: none;
+        }
+    }
 }
