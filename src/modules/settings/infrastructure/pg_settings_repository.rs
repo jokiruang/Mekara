@@ -2,7 +2,7 @@ use laravel::model::update;
 
 use super::models::SiteSetting;
 use crate::modules::settings::application::{SettingsError, SettingsRepository};
-use crate::modules::settings::domain::MaintenanceMode;
+use crate::modules::settings::domain::{Closure, SiteMode};
 
 const ROW_ID: u64 = 1;
 
@@ -20,16 +20,23 @@ async fn load_row() -> Result<SiteSetting, SettingsError> {
 }
 
 impl SettingsRepository for PgSettingsRepository {
-    async fn get_maintenance_mode(&self) -> Result<MaintenanceMode, SettingsError> {
+    async fn get_site_mode(&self) -> Result<SiteMode, SettingsError> {
         let row = load_row().await?;
-        Ok(MaintenanceMode::restore(row.maintenance_on, row.maintenance_message))
+        Ok(SiteMode {
+            maintenance: row.maintenance_on,
+            coming_soon: row.coming_soon_on,
+        })
     }
 
-    async fn set_maintenance_mode(&self, mode: &MaintenanceMode, changed_by: u64) -> Result<(), SettingsError> {
+    async fn set_closure(&self, closure: Closure, enable: bool, changed_by: u64) -> Result<(), SettingsError> {
         let mut row = load_row().await?;
+        let (maintenance_on, coming_soon_on) = match closure {
+            Closure::Maintenance => (enable, row.coming_soon_on),
+            Closure::ComingSoon => (row.maintenance_on, enable),
+        };
         update!(row {
-            maintenance_on: mode.is_enabled(),
-            maintenance_message: mode.message().map(str::to_string),
+            maintenance_on: maintenance_on,
+            coming_soon_on: coming_soon_on,
             changed_by: Some(changed_by),
             changed_at: Some(laravel::now()),
         })

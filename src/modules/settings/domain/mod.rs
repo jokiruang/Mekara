@@ -1,5 +1,3 @@
-mod error;
-mod maintenance;
+mod site_mode;
 
-pub use error::SettingsDomainError;
-pub use maintenance::MaintenanceMode;
+pub use site_mode::{Closure, SiteMode};

@@ -1,13 +1,14 @@
 use std::future::Future;
 
 use super::error::SettingsError;
-use crate::modules::settings::domain::MaintenanceMode;
+use crate::modules::settings::domain::{Closure, SiteMode};
 
 pub trait SettingsRepository {
-    fn get_maintenance_mode(&self) -> impl Future<Output = Result<MaintenanceMode, SettingsError>> + Send;
-    fn set_maintenance_mode(
+    fn get_site_mode(&self) -> impl Future<Output = Result<SiteMode, SettingsError>> + Send;
+    fn set_closure(
         &self,
-        mode: &MaintenanceMode,
+        closure: Closure,
+        enable: bool,
         changed_by: u64,
     ) -> impl Future<Output = Result<(), SettingsError>> + Send;
 }
