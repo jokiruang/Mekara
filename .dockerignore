@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+.agents
+.claude
+.cargo/config.local.toml
+docs
+node_modules
+public/build
+public/hot
+storage
+target
+tests
