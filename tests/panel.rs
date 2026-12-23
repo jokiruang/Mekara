@@ -1,6 +1,6 @@
 mod support;
 
-use app::models::User;
+use app::backend::accounts::infrastructure::models::User;
 use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::Value;

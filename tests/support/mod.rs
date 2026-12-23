@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
-use app::models::User;
-use app::modules::accounts::http::CONFIRMED_AT;
+use app::backend::accounts::http::CONFIRMED_AT;
+use app::backend::accounts::infrastructure::models::User;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 

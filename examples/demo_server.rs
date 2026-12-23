@@ -7,7 +7,7 @@
 
 use std::process::ExitCode;
 
-use app::models::User;
+use app::backend::accounts::infrastructure::models::User;
 use laravel::auth::Auth;
 use laravel::db;
 use laravel::prelude::*;

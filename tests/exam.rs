@@ -1,6 +1,6 @@
 mod support;
 
-use app::models::User;
+use app::backend::accounts::infrastructure::models::User;
 use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -91,7 +91,7 @@ async fn ujian_subtes_dari_mulai_sampai_koreksi_kunci(app: Application) {
         .with_session(internal_session())
         .await;
     assert_eq!(corrected.json()["ok"], true);
-    app::modules::exam::http::tidy().await.unwrap();
+    app::backend::exam::http::tidy().await.unwrap();
     app.assert_database_has(
         "attempts",
         json!({ "id": id, "correct_count": 0, "needs_regrade": false }),
@@ -127,7 +127,7 @@ async fn waktu_habis_ditutup_otomatis_dan_jawaban_terlambat_ditolak(app: Applica
         answer(&question, "B", 1),
     )
     .await;
-    app::modules::exam::http::tidy().await.unwrap();
+    app::backend::exam::http::tidy().await.unwrap();
     app.assert_database_has(
         "attempts",
         json!({ "id": id, "status": "finished", "correct_count": 0, "auto_submitted": true }),
