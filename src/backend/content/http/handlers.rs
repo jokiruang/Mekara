@@ -9,7 +9,9 @@ use crate::backend::accounts::http::{Operator, write_log};
 use crate::backend::accounts::infrastructure::models::User;
 use crate::backend::content::application::{ContentFilter, ContentRepository, ContentService};
 use crate::backend::content::domain::{Category, ContentStatus, Question, Section};
-use crate::backend::content::infrastructure::{MediaStore, PgContentRepository, read_sheet, signed_url, template};
+use crate::backend::content::infrastructure::{
+    MediaStore, PgContentRepository, read_sheet, signed_url, template, template_csv,
+};
 use crate::shared::AppError;
 use crate::shared::http::{ApiResult, body, or_abort, respond};
 
@@ -326,6 +328,10 @@ pub async fn confirm_import(
 
 pub async fn import_template() -> laravel::Result<Download> {
     Ok(Download::new("template-soal-mekara.xlsx", template()?))
+}
+
+pub async fn import_template_csv() -> laravel::Result<Download> {
+    Ok(Download::new("template-soal-mekara.csv", template_csv()?))
 }
 
 pub async fn upload(

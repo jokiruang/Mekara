@@ -6,6 +6,7 @@ import FormField from '@/components/ui/FormField.vue';
 import IconButton from '@/components/ui/IconButton.vue';
 import type { Question } from '@/repository/content/dto';
 import { difficultyOptions, kindOptions } from '../data';
+import StimulusField from './StimulusField.vue';
 
 defineProps<{ uploading: boolean }>();
 const emit = defineEmits<{ attach: [file: File] }>();
@@ -62,14 +63,7 @@ function removeOption(index: number) {
             />
         </div>
     </FileField>
-    <FormField label="Stimulus">
-        <textarea
-            v-model="question.stimulus"
-            rows="3"
-            class="field"
-            placeholder="Teks bacaan atau konteks soal (opsional)"
-        />
-    </FormField>
+    <StimulusField v-model="question.stimulus" />
     <FormField
         label="Pertanyaan"
         hint="Rumus ditulis di antara tanda $, misalnya $\frac{1}{2}$. Tabel ditulis per baris dengan tanda |, misalnya | A | B |."

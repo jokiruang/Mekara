@@ -90,7 +90,7 @@ Untuk hal penting seperti refund, panel meminta alasan dan kadang meminta login 
 Urutannya selalu sama: soal dulu, baru produk.
 
 1. **Buat tryout.** Buka **TryOut List**, buat tryout baru, lalu atur subtes dan durasinya.
-2. **Isi soalnya.** Ketik satu per satu, atau unggah banyak sekaligus dari Excel lewat tombol **Import**. Contoh file Excel tersedia di sana. Gambar ditambahkan setelah soal masuk.
+2. **Isi soalnya.** Ketik satu per satu, atau unggah banyak sekaligus dari Excel atau CSV lewat tombol **Import**. Contoh filenya tersedia di sana. Gambar ditambahkan setelah soal masuk.
 3. **Periksa.** Tekan **Preview** untuk melihatnya seperti siswa.
 4. **Tekan Tandai Siap.** Sistem menolak kalau masih ada yang kurang, misalnya soal tanpa kunci.
 5. **Buat produk.** Superadmin membuka **Product List**, membuat produk, memilih tryout yang sudah siap, dan mengisi harga. Harga Rp0 berarti paket gratis.

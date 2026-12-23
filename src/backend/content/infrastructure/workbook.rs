@@ -8,33 +8,83 @@ use crate::shared::AppError;
 
 const MAX_CELL_CHARS: usize = 20_000;
 
+/// Excel dikenali dari isinya, bukan dari nama file. Selain itu dibaca sebagai CSV.
 pub fn read_sheet(bytes: Vec<u8>) -> Result<QuestionSheet, AppError> {
-    let unreadable = || AppError::invalid("File tidak bisa dibaca. Pakai template XLSX dari Mekara.");
+    if bytes.starts_with(b"PK") {
+        read_xlsx(bytes)
+    } else {
+        read_csv(&bytes)
+    }
+}
+
+fn read_xlsx(bytes: Vec<u8>) -> Result<QuestionSheet, AppError> {
+    let unreadable = || AppError::invalid("File tidak bisa dibaca. Pakai template dari Mekara.");
     let mut workbook: Xlsx<_> = Xlsx::new(Cursor::new(bytes)).map_err(|_| unreadable())?;
     let range = workbook
         .worksheet_range_at(0)
         .ok_or_else(unreadable)?
         .map_err(|_| unreadable())?;
     let first = range.start().map_or(0, |(row, _)| row);
-    let mut lines = range.rows();
-    let headers: Vec<String> = lines
-        .next()
-        .ok_or_else(unreadable)?
-        .iter()
-        .map(|cell| text(cell).to_lowercase())
-        .collect();
-    if headers.len() < HEADERS.len() || HEADERS.iter().zip(&headers).any(|(want, got)| want != got) {
+    let mut lines = range.rows().map(|cells| cells.iter().map(text).collect::<Vec<_>>());
+    check_headers(&lines.next().ok_or_else(unreadable)?)?;
+    collect((first + 2..).zip(lines))
+}
+
+fn read_csv(bytes: &[u8]) -> Result<QuestionSheet, AppError> {
+    let content = std::str::from_utf8(bytes)
+        .map_err(|_| AppError::invalid("File tidak bisa dibaca. Simpan sebagai XLSX atau \"CSV UTF-8\"."))?
+        .trim_start_matches('\u{feff}');
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .delimiter(delimiter(content))
+        .from_reader(content.as_bytes());
+    let mut lines = Vec::new();
+    for (row, record) in (1u32..).zip(reader.records()) {
+        let record = record.map_err(|_| AppError::invalid(format!("Baris {row} tidak bisa dibaca.")))?;
+        // Pemisah di dalam teks tanpa tanda kutip menggeser semua kolom setelahnya.
+        if record.iter().skip(HEADERS.len()).any(|cell| !cell.trim().is_empty()) {
+            return Err(AppError::invalid(format!(
+                "Baris {row} punya kolom berlebih. Teks yang mengandung koma atau titik koma harus diapit tanda kutip (\")."
+            )));
+        }
+        lines.push(record.iter().map(clean).collect::<Vec<_>>());
+    }
+    let mut lines = lines.into_iter();
+    check_headers(&lines.next().unwrap_or_default())?;
+    collect((2..).zip(lines))
+}
+
+/// Excel berbahasa Indonesia menyimpan CSV dengan titik koma, yang lain dengan koma.
+fn delimiter(content: &str) -> u8 {
+    let header = content.lines().next().unwrap_or_default();
+    (*b";\t,")
+        .into_iter()
+        .max_by_key(|mark| header.bytes().filter(|byte| byte == mark).count())
+        .unwrap_or(b',')
+}
+
+fn check_headers(headers: &[String]) -> Result<(), AppError> {
+    if headers.len() < HEADERS.len()
+        || HEADERS
+            .iter()
+            .zip(headers)
+            .any(|(want, got)| *want != got.to_lowercase())
+    {
         return Err(AppError::invalid(
             "Judul kolom tidak sesuai template. Unduh template terbaru.",
         ));
     }
+    Ok(())
+}
+
+fn collect(lines: impl Iterator<Item = (u32, Vec<String>)>) -> Result<QuestionSheet, AppError> {
     let rows: Vec<(u32, Vec<String>)> = lines
-        .enumerate()
-        .map(|(index, cells)| {
-            let cells = cells.iter().take(HEADERS.len()).map(text).collect();
-            (first + index as u32 + 2, cells)
+        .map(|(row, mut cells)| {
+            cells.truncate(HEADERS.len());
+            (row, cells)
         })
-        .filter(|(_, cells): &(u32, Vec<String>)| cells.iter().any(|cell| !cell.is_empty()))
+        .filter(|(_, cells)| cells.iter().any(|cell| !cell.is_empty()))
         .collect();
     if rows.is_empty() {
         return Err(AppError::invalid("File tidak berisi soal."));
@@ -46,80 +96,85 @@ pub fn read_sheet(bytes: Vec<u8>) -> Result<QuestionSheet, AppError> {
 }
 
 fn text(cell: &Data) -> String {
-    cell.to_string().trim().chars().take(MAX_CELL_CHARS).collect()
+    clean(&cell.to_string())
 }
 
+fn clean(cell: &str) -> String {
+    cell.trim().chars().take(MAX_CELL_CHARS).collect()
+}
+
+const EXAMPLES: [[&str; 15]; 4] = [
+    [
+        "pu",
+        "pg",
+        "Penalaran Logis",
+        "sedang",
+        "",
+        "Berapa 1 + 1?",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "B",
+        "",
+        "1 + 1 = 2",
+        "",
+    ],
+    [
+        "pu",
+        "majemuk",
+        "Bilangan",
+        "mudah",
+        "",
+        "Mana yang genap?",
+        "2",
+        "3",
+        "4",
+        "5",
+        "7",
+        "A,C",
+        "",
+        "2 dan 4 habis dibagi 2",
+        "",
+    ],
+    [
+        "pu",
+        "benar_salah",
+        "Bilangan",
+        "sulit",
+        "Perhatikan tiga bilangan berikut.\n| Nama | Nilai |\n| P | 2 |\n| Q | 3 |\n| R | 4 |",
+        "Tentukan benar atau salah.",
+        "P genap",
+        "Q genap",
+        "R genap",
+        "",
+        "",
+        "B,S,B",
+        "",
+        "Q bernilai 3, jadi ganjil",
+        "",
+    ],
+    [
+        "pk",
+        "isian_angka",
+        "Pecahan",
+        "sedang",
+        "",
+        "Berapa 5 / 2?",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "2,5",
+        "0,01",
+        "5 / 2 = 2,5",
+        "",
+    ],
+];
+
 pub fn template() -> Result<Vec<u8>, XlsxError> {
-    let examples: [[&str; 15]; 4] = [
-        [
-            "pu",
-            "pg",
-            "Penalaran Logis",
-            "sedang",
-            "",
-            "Berapa 1 + 1?",
-            "1",
-            "2",
-            "3",
-            "4",
-            "5",
-            "B",
-            "",
-            "1 + 1 = 2",
-            "",
-        ],
-        [
-            "pu",
-            "majemuk",
-            "Bilangan",
-            "mudah",
-            "",
-            "Mana yang genap?",
-            "2",
-            "3",
-            "4",
-            "5",
-            "7",
-            "A,C",
-            "",
-            "2 dan 4 habis dibagi 2",
-            "",
-        ],
-        [
-            "pu",
-            "benar_salah",
-            "Bilangan",
-            "sulit",
-            "",
-            "Tentukan benar atau salah.",
-            "2 genap",
-            "3 genap",
-            "4 genap",
-            "",
-            "",
-            "B,S,B",
-            "",
-            "3 ganjil",
-            "",
-        ],
-        [
-            "pk",
-            "isian_angka",
-            "Pecahan",
-            "sedang",
-            "",
-            "Berapa 5 / 2?",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "2,5",
-            "0,01",
-            "5 / 2 = 2,5",
-            "",
-        ],
-    ];
     let mut workbook = Workbook::new();
     let bold = Format::new().set_bold();
     let sheet = workbook.add_worksheet().set_name("Soal")?;
@@ -127,12 +182,24 @@ pub fn template() -> Result<Vec<u8>, XlsxError> {
         sheet.write_string_with_format(0, column as u16, *header, &bold)?;
         sheet.set_column_width(column as u16, if column == 5 || column == 13 { 40 } else { 16 })?;
     }
-    for (row, cells) in examples.iter().enumerate() {
+    for (row, cells) in EXAMPLES.iter().enumerate() {
         for (column, cell) in cells.iter().enumerate() {
             sheet.write_string(row as u32 + 1, column as u16, *cell)?;
         }
     }
     workbook.save_to_buffer()
+}
+
+/// Titik koma dipilih supaya langsung rapi di Excel berbahasa Indonesia; BOM membuatnya terbaca sebagai UTF-8.
+pub fn template_csv() -> Result<Vec<u8>, csv::Error> {
+    let mut writer = csv::WriterBuilder::new()
+        .delimiter(b';')
+        .from_writer("\u{feff}".as_bytes().to_vec());
+    writer.write_record(HEADERS)?;
+    for cells in EXAMPLES {
+        writer.write_record(cells)?;
+    }
+    writer.into_inner().map_err(|error| error.into_error().into())
 }
 
 #[cfg(test)]
@@ -150,7 +217,44 @@ mod tests {
     }
 
     #[test]
-    fn bukan_xlsx_ditolak() {
+    fn template_csv_sama_dengan_excel() {
+        let (csv, xlsx) = (
+            read_sheet(template_csv().unwrap()).unwrap(),
+            read_sheet(template().unwrap()).unwrap(),
+        );
+        assert_eq!(csv.rows, xlsx.rows);
+        assert!(csv.rows[2].1[4].contains("\n| P | 2 |"));
+    }
+
+    #[test]
+    fn stimulus_csv_boleh_berisi_koma_dan_baris_baru() {
+        let file = format!(
+            "{}\r\npu,pg,,,\"Ani, Budi, dan Citra.\r\nMereka \"\"teman\"\".\",Siapa?,Ani,Budi,,,,A,,Jelas,\r\n",
+            HEADERS.join(",")
+        );
+        let sheet = read_sheet(file.into_bytes()).unwrap();
+        assert_eq!(sheet.rows[0].0, 2);
+        assert_eq!(sheet.rows[0].1[4], "Ani, Budi, dan Citra.\r\nMereka \"teman\".");
+        assert_eq!(parse_rows(sheet, &[SubtestType::Pu]).0.valid, 1);
+    }
+
+    #[test]
+    fn koma_tanpa_kutip_dilaporkan() {
+        let file = format!(
+            "{}\npu,pg,,,Ani, Budi, dan Citra,Siapa?,Ani,Budi,,,,A,,Jelas,trik",
+            HEADERS.join(",")
+        );
+        let Err(AppError::Invalid(problems)) = read_sheet(file.into_bytes()) else {
+            panic!("harusnya ditolak");
+        };
+        assert!(problems[0].starts_with("Baris 2"));
+    }
+
+    #[test]
+    fn file_lain_ditolak() {
         assert!(read_sheet(b"bukan excel".to_vec()).is_err());
+        assert!(read_sheet(b"PK rusak".to_vec()).is_err());
+        assert!(read_sheet(vec![0xd0, 0xcf, 0x11, 0xe0]).is_err());
+        assert!(read_sheet(vec![]).is_err());
     }
 }

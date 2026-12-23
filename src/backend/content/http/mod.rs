@@ -27,5 +27,6 @@ pub fn routes(route: &mut Router) {
     route.post("/api/contents/{id}/imports", h::import);
     route.post("/api/imports/{batch}/confirm", h::confirm_import);
     route.get("/api/imports/template", h::import_template);
+    route.get("/api/imports/template-csv", h::import_template_csv);
     route.post("/api/media", h::upload);
 }

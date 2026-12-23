@@ -17,7 +17,7 @@ export function parseInline(text: string): Inline[] {
         .filter((part) => part.value !== '');
 }
 
-/** Baris yang diapit tanda | menjadi tabel, sisanya teks biasa. */
+/** Baris yang diapit tanda | menjadi tabel, sisanya teks biasa. Baris kosong memisahkan dua tabel. */
 export function parseBlocks(source: string): Block[] {
     const blocks: Block[] = [];
     let text: string[] = [];
@@ -34,9 +34,10 @@ export function parseBlocks(source: string): Block[] {
             text.push(line);
             continue;
         }
+        const separated = text.length > 0;
         flush();
         const last = blocks.at(-1);
-        const table = last?.kind === 'table' && !text.length ? last : { kind: 'table' as const, rows: [] };
+        const table = last?.kind === 'table' && !separated ? last : { kind: 'table' as const, rows: [] };
         if (table !== last) {
             blocks.push(table);
         }
