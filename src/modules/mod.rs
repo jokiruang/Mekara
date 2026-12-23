@@ -1,4 +1,10 @@
+pub mod access;
 pub mod accounts;
+pub mod analytics;
 pub mod audit;
+pub mod billing;
+pub mod catalog;
 pub mod content;
+pub mod exam;
+pub mod reports;
 pub mod settings;

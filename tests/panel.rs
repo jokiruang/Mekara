@@ -1,0 +1,204 @@
+mod support;
+
+use app::models::User;
+use laravel::db;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::{internal_session, product, ready_content, student, user_with_role};
+
+async fn send(app: &Application, user: &User, path: String, body: Value) -> Value {
+    let response = app
+        .post(path.as_str())
+        .json(body)
+        .acting_as(user)
+        .with_session(internal_session())
+        .await;
+    response.assert_ok();
+    response.json()
+}
+
+#[laravel::test]
+async fn semua_halaman_panel_terbuka_sesuai_role(app: Application) {
+    let (superadmin, admin, siswa) = (
+        user_with_role("SuperAdmin").await,
+        user_with_role("admin").await,
+        student().await,
+    );
+    product(7000, &[ready_content("latihan", &["pu"]).await]).await;
+    let shared = ["contents", "claims", "access", "reports", "activity-logs"].map(|p| format!("/admin/{p}"));
+    let restricted = [
+        "",
+        "/business",
+        "/marketing?period=30d",
+        "/marketing",
+        "/products",
+        "/products/create",
+        "/transactions",
+        "/users",
+        "/admins",
+        "/settings",
+    ]
+    .map(|p| format!("/admin/superadmin{p}"));
+    for path in shared.iter().chain(&restricted) {
+        let open = async |user: &User| {
+            app.get(path.as_str())
+                .acting_as(user)
+                .with_session(internal_session())
+                .await
+        };
+        open(&superadmin).await.assert_ok();
+        open(&siswa).await.assert_status(403);
+        let expected = if restricted.contains(path) { 403 } else { 200 };
+        open(&admin).await.assert_status(expected);
+    }
+    for path in ["/", "/catalog", "/support", "/login"] {
+        app.get(path).await.assert_ok();
+    }
+}
+
+#[laravel::test]
+async fn satu_konten_hanya_untuk_satu_produk(app: Application) {
+    let superadmin = user_with_role("SuperAdmin").await;
+    let content = ready_content("latihan", &["pu"]).await;
+    let input = json!({
+        "name": "Practice 1", "kind": "single", "series": "practice", "price_idr": 7000, "summary": "",
+        "description": "", "banner_path": null, "content_ids": [content],
+    });
+    let base = "/admin/superadmin/api/products";
+    let first = send(&app, &superadmin, base.into(), input.clone()).await;
+    assert_eq!(first["ok"], true, "{first}");
+    let id = &first["id"];
+    assert_eq!(send(&app, &superadmin, base.into(), input).await["ok"], false);
+    assert_eq!(
+        send(&app, &superadmin, format!("{base}/{id}/publish"), json!({})).await["ok"],
+        true
+    );
+    app.get(format!("/catalog/{id}").as_str()).await.assert_ok();
+    let copy = send(&app, &superadmin, format!("{base}/{id}/duplicate"), json!({})).await;
+    assert_eq!(copy["ok"], true);
+    let publish_empty = send(&app, &superadmin, format!("{base}/{}/publish", copy["id"]), json!({})).await;
+    assert_eq!(publish_empty["ok"], false);
+}
+
+#[laravel::test]
+async fn klaim_disetujui_sekali_dan_admin_tidak_bisa_mencabut_klaim(app: Application) {
+    let (admin, siswa) = (user_with_role("admin").await, student().await);
+    let content = ready_content("latihan", &["pu"]).await;
+    let product = product(0, &[content]).await;
+    let (user_id, contents) = (siswa.id, json!([content]));
+    let claim = db::query!(
+        "INSERT INTO free_trial_claims (code, user_id, product_id, product_name, content_ids)
+         VALUES ('CLM-1', {user_id}, {product}, 'Paket', {contents}) RETURNING id"
+    )
+    .scalar::<u64>()
+    .await
+    .unwrap()
+    .unwrap();
+    let approve = format!("/admin/api/claims/{claim}/approve");
+    assert_eq!(send(&app, &admin, approve.clone(), json!({})).await["ok"], true);
+    assert_eq!(send(&app, &admin, approve, json!({})).await["ok"], false);
+    let grants = db::query!("SELECT count(*) FROM entitlements")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(grants, Some(1));
+
+    let entitlement = db::query!("SELECT id FROM entitlements")
+        .scalar::<u64>()
+        .await
+        .unwrap()
+        .unwrap();
+    let revoke = format!("/admin/api/access/{entitlement}/revoke");
+    let body = json!({ "reason": "Uji" });
+    assert_eq!(send(&app, &admin, revoke.clone(), body.clone()).await["ok"], false);
+    let superadmin = user_with_role("SuperAdmin").await;
+    assert_eq!(send(&app, &superadmin, revoke, body).await["ok"], true);
+}
+
+#[laravel::test]
+async fn akun_dan_undangan(app: Application) {
+    let superadmin = user_with_role("SuperAdmin").await;
+    let siswa = student().await;
+    let base = "/admin/superadmin/api";
+    let myself = send(
+        &app,
+        &superadmin,
+        format!("{base}/admins/{}/status", superadmin.id),
+        json!({ "status": "inactive", "reason": "Uji" }),
+    )
+    .await;
+    assert_eq!(myself["ok"], false);
+
+    let invite = json!({ "email": "baru@example.com", "phone": "0812", "reason": "Tim akademik" });
+    assert_eq!(
+        send(&app, &superadmin, format!("{base}/invitations"), invite.clone()).await["ok"],
+        true
+    );
+    assert_eq!(
+        send(&app, &superadmin, format!("{base}/invitations"), invite).await["ok"],
+        false
+    );
+
+    let suspended = send(
+        &app,
+        &superadmin,
+        format!("{base}/users/{}/status", siswa.id),
+        json!({ "status": "suspended", "reason": "Berbagi akun" }),
+    )
+    .await;
+    assert_eq!(suspended["ok"], true);
+    let fresh = User::find(siswa.id).await.unwrap().unwrap();
+    app.get("/dashboard").acting_as(&fresh).await.assert_status(403);
+
+    app.get(format!("{base}/users/{}", siswa.id).as_str())
+        .acting_as(&superadmin)
+        .with_session(internal_session())
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn export_butuh_alasan_dan_hanya_sekali_unduh(app: Application) {
+    let superadmin = user_with_role("SuperAdmin").await;
+    student().await;
+    let request = |reason: &str| json!({ "kind": "users", "format": "csv", "reason": reason, "filters": {} });
+    let path = "/admin/superadmin/api/exports";
+    assert_eq!(send(&app, &superadmin, path.into(), request("")).await["ok"], false);
+    let response = app
+        .post(path)
+        .json(request("Laporan bulanan"))
+        .acting_as(&superadmin)
+        .with_session(internal_session())
+        .await;
+    let url = response.json()["data"]["url"].as_str().unwrap().to_string();
+    let file = app
+        .get(url.as_str())
+        .acting_as(&superadmin)
+        .with_cookies_from(&response)
+        .await;
+    file.assert_ok();
+    app.get(url.as_str())
+        .acting_as(&superadmin)
+        .with_cookies_from(&response)
+        .await
+        .assert_status(404);
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "data.export", "reason": "Laporan bulanan" }),
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn siswa_baru_wajib_onboarding(app: Application) {
+    let user = User::factory().create().await.unwrap();
+    app.get("/dashboard")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/onboarding");
+    let body = json!({ "name": "Siswa", "school": "SMA 1", "domicile": "Malang", "source": "teman", "note": "" });
+    let saved = app.post("/api/onboarding").json(body).acting_as(&user).await;
+    assert_eq!(saved.json()["ok"], true);
+    app.assert_database_has("users", json!({ "id": user.id, "referral_source": "teman" }))
+        .await;
+}
