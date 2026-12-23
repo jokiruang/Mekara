@@ -4,7 +4,7 @@ use app::backend::accounts::infrastructure::models::User;
 use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{internal_session, product, ready_content, student, user_with_role};
+use support::{grant, internal_session, product, ready_content, student, user_with_role};
 
 async fn send(app: &Application, user: &User, path: String, body: Value) -> Value {
     let response = app
@@ -155,6 +155,46 @@ async fn akun_dan_undangan(app: Application) {
         .with_session(internal_session())
         .await
         .assert_ok();
+}
+
+#[laravel::test]
+async fn hapus_siswa_hanya_kalau_belum_punya_riwayat(app: Application) {
+    let superadmin = user_with_role("SuperAdmin").await;
+    let admin = user_with_role("admin").await;
+    let path = |id: u64| format!("/admin/superadmin/api/users/{id}/delete");
+    let reason = json!({ "reason": "Terlanjur login sebelum diundang" });
+
+    let baru = student().await;
+    assert_eq!(
+        send(&app, &superadmin, path(baru.id), json!({ "reason": "" })).await["ok"],
+        false
+    );
+    app.post(path(baru.id).as_str())
+        .json(reason.clone())
+        .acting_as(&admin)
+        .with_session(internal_session())
+        .await
+        .assert_status(403);
+    assert_eq!(send(&app, &superadmin, path(baru.id), reason.clone()).await["ok"], true);
+    assert!(User::find(baru.id).await.unwrap().is_none());
+    let invite = json!({ "email": baru.email, "phone": "", "reason": "Tim akademik" });
+    let invited = send(&app, &superadmin, "/admin/superadmin/api/invitations".into(), invite).await;
+    assert_eq!(invited["ok"], true);
+
+    let aktif = student().await;
+    grant(aktif.id, ready_content("latihan", &["pu"]).await).await;
+    assert_eq!(
+        send(&app, &superadmin, path(aktif.id), reason.clone()).await["ok"],
+        false
+    );
+    assert!(User::find(aktif.id).await.unwrap().is_some());
+
+    app.post(path(admin.id).as_str())
+        .json(reason)
+        .acting_as(&superadmin)
+        .with_session(internal_session())
+        .await;
+    assert!(User::find(admin.id).await.unwrap().is_some());
 }
 
 #[laravel::test]

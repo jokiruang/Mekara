@@ -49,6 +49,7 @@ pub fn superadmin_routes(route: &mut Router) {
     route.get("/users", superadmin::users);
     route.get("/api/users/{id}", superadmin::user);
     route.post("/api/users/{id}/status", superadmin::user_status);
+    route.post("/api/users/{id}/delete", superadmin::delete_user);
     route.get("/admins", superadmin::admins);
     route.post("/api/admins/{id}/status", superadmin::admin_status);
     route.post("/api/invitations", superadmin::invite);

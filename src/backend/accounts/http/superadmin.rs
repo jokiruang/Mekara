@@ -99,6 +99,28 @@ pub async fn user_status(
         .await
 }
 
+pub async fn delete_user(
+    Params(id): Params<u64>,
+    auth: Auth<User>,
+    request: Request,
+) -> laravel::Result<Json<ApiResult>> {
+    let operator = Operator::from(&auth, &request).await?;
+    let ReasonInput { reason } = body(&request)?;
+    // Setelah dihapus, email di log satu-satunya petunjuk akun siapa ini.
+    let email = User::find(id).await?.map(|user| user.email.clone()).unwrap_or_default();
+    let entry = operator
+        .entry("user.delete")
+        .on("user", id)
+        .because(&reason)
+        .with("email", &email);
+    operator
+        .run(entry, async {
+            ManageMembers::new(&PgMemberRepository).delete_student(id).await?;
+            Ok(ApiResult::ok(id))
+        })
+        .await
+}
+
 pub async fn admins(auth: Auth<User>, Query(query): Query<MemberQuery>) -> laravel::Result<Page> {
     let actor = current_actor(&auth).await?;
     let filters = json!({ "q": query.q, "status": query.status });

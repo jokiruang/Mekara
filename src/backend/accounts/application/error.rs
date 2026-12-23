@@ -20,7 +20,7 @@ pub enum AccountsError {
     InvalidEmail,
     #[error("email ini sudah menjadi Admin atau Superadmin")]
     AlreadyInternal,
-    #[error("email ini sudah terdaftar sebagai siswa")]
+    #[error("email ini sudah terdaftar sebagai siswa. Hapus dulu akunnya di User Management, lalu undang lagi")]
     AlreadyStudent,
     #[error("email ini masih punya undangan aktif")]
     AlreadyInvited,

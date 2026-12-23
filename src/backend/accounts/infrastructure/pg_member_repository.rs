@@ -104,6 +104,28 @@ impl MemberRepository for PgMemberRepository {
         Ok(())
     }
 
+    async fn has_history(&self, id: u64) -> Result<bool, AppError> {
+        let found = db::query!(
+            "SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = {id})
+                OR EXISTS (SELECT 1 FROM entitlements WHERE user_id = {id})
+                OR EXISTS (SELECT 1 FROM free_trial_claims WHERE user_id = {id})
+                OR EXISTS (SELECT 1 FROM attempts WHERE user_id = {id})
+                OR EXISTS (SELECT 1 FROM favorites WHERE user_id = {id})
+                OR EXISTS (SELECT 1 FROM question_reports WHERE user_id = {id})
+                OR EXISTS (SELECT 1 FROM media WHERE uploaded_by = {id})"
+        )
+        .scalar::<bool>()
+        .await?;
+        Ok(found.unwrap_or(true))
+    }
+
+    async fn delete(&self, id: u64) -> Result<(), AppError> {
+        db::query!("DELETE FROM users WHERE id = {id} AND role = 'user'")
+            .delete()
+            .await?;
+        Ok(())
+    }
+
     async fn end_sessions(&self, id: u64) -> Result<(), AppError> {
         db::query!("DELETE FROM sessions WHERE user_id::text = {id}::bigint::text")
             .delete()

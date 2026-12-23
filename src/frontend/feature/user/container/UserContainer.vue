@@ -7,7 +7,7 @@ import { useListQuery } from '@/hooks/use-list-query';
 import { useSidePanel } from '@/hooks/use-side-panel';
 import { rupiah, waktu } from '@/lib/format';
 import { revokeAccess } from '@/repository/access/action';
-import { fetchUser, setUserStatus } from '@/repository/user/action';
+import { deleteUser, fetchUser, setUserStatus } from '@/repository/user/action';
 import type { UserAccess, UserDetail, UserRow } from '@/repository/user/dto';
 import DetailRow from '@/shared/component/DetailRow.vue';
 import PageTitle from '@/shared/component/PageTitle.vue';
@@ -29,6 +29,7 @@ const { current, hasNext, hasPrevious } = panel;
 const detail = ref<UserDetail | null>(null);
 const revoking = ref<UserAccess | null>(null);
 const changing = ref<UserRow | null>(null);
+const deleting = ref<UserRow | null>(null);
 
 async function load(id: number | undefined) {
     detail.value = null;
@@ -44,6 +45,12 @@ function done() {
     changing.value = null;
     router.reload({ only: ['users'] });
     void load(current.value?.id);
+}
+
+function deleted() {
+    deleting.value = null;
+    panel.close();
+    router.reload({ only: ['users'] });
 }
 </script>
 
@@ -76,6 +83,7 @@ function done() {
                     row.status === 'active'
                         ? { label: 'Suspend', icon: 'lock', danger: true, run: () => (changing = row) }
                         : { label: 'Aktifkan', icon: 'check', run: () => (changing = row) },
+                    { label: 'Hapus akun', icon: 'delete', danger: true, run: () => (deleting = row) },
                 ]"
             />
         </template>
@@ -161,5 +169,16 @@ function done() {
         "
         @close="changing = null"
         @done="done"
+    />
+    <ConfirmDialog
+        v-if="deleting"
+        title="Hapus akun siswa"
+        :message="`Akun ${deleting.name} (${deleting.email}) dihapus permanen dan tidak bisa dikembalikan. Hanya bisa untuk akun yang belum punya pesanan, akses, klaim, atau ujian.`"
+        confirm-label="Hapus"
+        danger
+        with-reason
+        :run="(reason) => deleteUser(deleting?.id ?? 0, reason)"
+        @close="deleting = null"
+        @done="deleted"
     />
 </template>

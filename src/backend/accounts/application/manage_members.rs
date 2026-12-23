@@ -18,6 +18,20 @@ impl<'a, R: MemberRepository> ManageMembers<'a, R> {
         self.apply(id, status).await
     }
 
+    /// Baris user dikunci dulu, jadi pesanan atau ujian baru tidak bisa menyelip di antara cek dan hapus.
+    pub async fn delete_student(&self, id: u64) -> Result<(), AppError> {
+        if self.members.lock(id).await?.role != Role::User {
+            return Err(AppError::NotFound);
+        }
+        if self.members.has_history(id).await? {
+            return Err(AppError::invalid(
+                "Akun ini sudah punya riwayat (pesanan, akses, klaim, ujian, atau laporan), jadi tidak bisa dihapus. Pakai Suspend.",
+            ));
+        }
+        self.members.end_sessions(id).await?;
+        self.members.delete(id).await
+    }
+
     pub async fn set_admin_status(&self, actor_id: u64, id: u64, status: AccountStatus) -> Result<(), AppError> {
         let superadmins = self.members.active_superadmins().await?;
         let target = self.members.lock(id).await?;
