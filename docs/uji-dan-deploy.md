@@ -13,7 +13,7 @@ Midtrans. Checkout menampilkan "Pembayaran belum aktif" sampai langkah 1 dan 2 s
 Lainnya:
 
 - `WHATSAPP_NUMBER=6285713653038` (Minka). Sudah diisi di `.env` lokal, isi juga di server.
-- Teks Tentang, Syarat, dan Privasi di `resources/js/feature/info/data.ts` masih draf. Minta PM memeriksanya, terutama bagian refund dan data pribadi.
+- Teks Tentang, Syarat, dan Privasi di `src/frontend/feature/info/data.ts` masih draf. Minta PM memeriksanya, terutama bagian refund dan data pribadi.
 - 2-Step Verification aktif di akun Google semua Admin dan Superadmin (gate G9).
 - Minta PM memperbarui QA W-31 dan W-41 (tanpa MFA) serta aturan tipe soal.
 

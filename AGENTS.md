@@ -1,20 +1,27 @@
 # Laravel for Rust Application
 
-This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
+This is a full-stack Laravel for Rust application with an Inertia + Vue + TypeScript + Tailwind frontend.
 
 ## Project Layout
 
-- `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
-- `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
-- `src/http/handlers/` — Request handlers organized by resource.
-- `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
-- `src/models/` — Database models and factories.
+Backend and frontend both live in `src/`.
+
+- `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, and middleware.
+- `src/routes.rs` — Composes every module's routes and decides who may enter each group.
+- `src/backend/<name>/` — One folder per business area (accounts, content, billing, exam, ...), each split into `domain/`, `application/`, `infrastructure/`, and `http/`. Models live in `infrastructure/`.
+- `src/shared/` — Errors, transactions, pagination, and API responses shared by modules.
+- `src/inertia.rs` — Shared Inertia props and the error page.
+- `src/schedule.rs` — Scheduled tasks.
 - `src/config/` — Application configuration structs.
-- `src/console/` — Console commands.
-- `src/events/` & `src/listeners/` — Application events and listeners.
+- `src/frontend/` — Inertia + Vue + TypeScript app. `app.ts` is the entry point and `app.css` holds the Tailwind theme.
+    - `pages/` — Thin page components rendered by name from handlers.
+    - `feature/<name>/` — `container/`, `component/`, `util/`, and `data.ts` for one feature.
+    - `repository/` — API calls and their types. `shared/`, `layout/`, `components/ui/`, `hooks/`, `lib/` — reusable pieces.
+- `resources/views/app.html` — Root HTML template. The framework only reads views from here.
 - `database/migrations/` — Database migrations.
-- `resources/js/pages/` — Inertia React page components.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
+
+The skills below describe the framework's default folders (`src/http/handlers/`, `src/models/`, `resources/js/`, React). Follow this layout instead.
 
 ## Commands
 
@@ -44,5 +51,5 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `auth-and-authorization` — Session/request authentication, auth pages, `#[policy]` structs, and permission checks.
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-rust-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
-- `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
+- `inertia-frontend` — Building Inertia v3 + TypeScript pages, forms, shared props, and Vite Plus assets.
 - `upgrading-laravel-rust` — Upgrading `laravel-rust` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
