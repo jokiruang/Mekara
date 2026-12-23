@@ -1,3 +1,5 @@
+use crate::shared::AppError;
+
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum ContentError {
     #[error("nilai {0} tidak valid: {1}")]
@@ -8,4 +10,17 @@ pub enum ContentError {
     NotReady(Vec<String>),
     #[error("konten yang sudah diarsipkan tidak bisa diubah")]
     Archived,
+    #[error("konten yang sudah Siap harus dibuka sebagai revisi dulu")]
+    Frozen,
+    #[error("susunan subtes tidak sesuai kategori")]
+    InvalidSections,
+}
+
+impl From<ContentError> for AppError {
+    fn from(error: ContentError) -> Self {
+        match error {
+            ContentError::NotReady(problems) => Self::Invalid(problems),
+            other => Self::invalid(other.to_string()),
+        }
+    }
 }

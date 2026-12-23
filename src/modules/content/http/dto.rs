@@ -1,149 +1,204 @@
-use serde::Serialize;
+use laravel::http::UploadedFile;
+use serde::{Deserialize, Serialize};
 
-use crate::modules::content::application::ContentSummary;
 use crate::modules::content::domain::{
-    AnswerOption, Content, ContentError, Question, QuestionKind, Section, Statement, SubtestType, parse_number,
+    AnswerOption, Content, ContentError, Difficulty, Question, QuestionKind, Section, Statement, SubtestType,
+    parse_number,
 };
+use crate::modules::content::infrastructure::signed_url;
+
+#[laravel::query]
+pub struct ContentQuery {
+    #[default]
+    pub q: String,
+    #[default]
+    pub category: String,
+    #[default]
+    pub status: String,
+    #[default]
+    pub product: String,
+    #[default = 1]
+    pub page: u32,
+}
 
 #[laravel::input]
+#[validate(authenticated)]
+pub struct FileInput {
+    #[validate(required)]
+    pub file: UploadedFile,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct SectionDto {
+    pub id: Option<u64>,
+    pub subtest: String,
+    pub question_target: u32,
+    pub duration_minutes: u32,
+}
+
+#[derive(Deserialize)]
+pub struct ContentInput {
+    pub title: String,
+    pub category: String,
+    #[serde(default)]
+    pub internal_note: String,
+    pub transition_seconds: u32,
+    pub sections: Vec<SectionDto>,
+}
+
 #[derive(Serialize)]
+pub struct ContentInfo {
+    pub id: Option<u64>,
+    pub code: String,
+    pub title: String,
+    pub category: &'static str,
+    pub internal_note: String,
+    pub transition_seconds: u32,
+    pub sections: Vec<SectionDto>,
+}
+
+#[derive(Deserialize)]
+pub struct IdsInput {
+    pub ids: Vec<u64>,
+    #[serde(default)]
+    pub reason: String,
+}
+
+#[derive(Deserialize)]
+pub struct SaveQuestionInput {
+    pub section_id: u64,
+    pub id: Option<u64>,
+    pub question: QuestionDto,
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct OptionDto {
     pub label: String,
     pub body: String,
     pub is_correct: bool,
 }
 
-#[laravel::input]
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct StatementDto {
     pub body: String,
     pub correct: Option<bool>,
 }
 
-#[laravel::input]
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct QuestionDto {
     pub kind: String,
+    pub topic: String,
+    pub difficulty: String,
+    pub stimulus: String,
+    pub image_path: Option<String>,
+    #[serde(default)]
+    pub image_url: Option<String>,
     pub body: String,
     pub explanation: String,
-    pub quick_trick: Option<String>,
-    pub image_path: Option<String>,
+    pub quick_trick: String,
     pub options: Vec<OptionDto>,
     pub statements: Vec<StatementDto>,
-    pub numeric_answer: Option<String>,
-    pub numeric_tolerance: Option<String>,
+    pub numeric_answer: String,
+    pub numeric_tolerance: String,
 }
 
-#[laravel::input]
-#[derive(Serialize)]
-pub struct SectionDto {
-    pub subtest: String,
-    pub duration_minutes: u32,
-    pub questions: Vec<QuestionDto>,
-}
-
-#[laravel::input]
-#[derive(Serialize)]
-pub struct ContentDto {
-    pub id: Option<u64>,
-    pub title: String,
-    pub kind: String,
-    pub mode: Option<String>,
-    pub status: String,
-    pub sections: Vec<SectionDto>,
-}
-
-#[laravel::input]
-pub struct NewContentDto {
-    pub title: String,
-    pub kind: String,
-    pub mode: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct SummaryDto {
-    pub id: u64,
-    pub title: String,
-    pub kind: String,
-    pub status: String,
-}
-
-#[derive(Serialize)]
-pub struct ActionResult {
-    pub ok: bool,
-    pub id: Option<u64>,
-    pub problems: Vec<String>,
-}
-
-impl From<&ContentSummary> for SummaryDto {
-    fn from(s: &ContentSummary) -> Self {
+impl ContentInfo {
+    pub fn new(content: &Content, code: String) -> Self {
         Self {
-            id: s.id,
-            title: s.title.clone(),
-            kind: s.kind.as_str().into(),
-            status: s.status.as_str().into(),
-        }
-    }
-}
-
-impl From<&Content> for ContentDto {
-    fn from(c: &Content) -> Self {
-        Self {
-            id: c.id,
-            title: c.title.clone(),
-            kind: c.kind.as_str().into(),
-            mode: c.mode.map(|m| m.as_str().into()),
-            status: c.status.as_str().into(),
-            sections: c.sections.iter().map(SectionDto::from).collect(),
-        }
-    }
-}
-
-impl From<&Section> for SectionDto {
-    fn from(s: &Section) -> Self {
-        Self {
-            subtest: s.subtest.as_str().into(),
-            duration_minutes: s.duration_minutes,
-            questions: s.questions.iter().map(QuestionDto::from).collect(),
-        }
-    }
-}
-
-impl From<&Question> for QuestionDto {
-    fn from(q: &Question) -> Self {
-        Self {
-            kind: q.kind.as_str().into(),
-            body: q.body.clone(),
-            explanation: q.explanation.clone(),
-            quick_trick: q.quick_trick.clone(),
-            image_path: q.image_path.clone(),
-            options: q
-                .options
+            id: content.id,
+            code,
+            title: content.title.clone(),
+            category: content.category.as_str(),
+            internal_note: content.internal_note.clone(),
+            transition_seconds: content.transition_seconds,
+            sections: content
+                .sections
                 .iter()
+                .map(|s| SectionDto {
+                    id: s.id,
+                    subtest: s.subtest.as_str().into(),
+                    question_target: s.question_target,
+                    duration_minutes: s.duration_minutes,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl TryFrom<SectionDto> for Section {
+    type Error = ContentError;
+
+    fn try_from(dto: SectionDto) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: dto.id,
+            subtest: SubtestType::parse(&dto.subtest)?,
+            question_target: dto.question_target,
+            duration_minutes: dto.duration_minutes,
+            questions: vec![],
+        })
+    }
+}
+
+impl QuestionDto {
+    pub async fn new(question: Question) -> Self {
+        let pad = |options: Vec<OptionDto>| {
+            if options.is_empty() {
+                ('A'..='E')
+                    .map(|label| OptionDto {
+                        label: label.to_string(),
+                        body: String::new(),
+                        is_correct: false,
+                    })
+                    .collect()
+            } else {
+                options
+            }
+        };
+        let image_url = signed_url(question.image_path.as_deref(), 60).await;
+        Self {
+            kind: question.kind.as_str().into(),
+            topic: question.topic,
+            difficulty: question.difficulty.as_str().into(),
+            stimulus: question.stimulus,
+            image_url,
+            image_path: question.image_path,
+            body: question.body,
+            explanation: question.explanation,
+            quick_trick: question.quick_trick.unwrap_or_default(),
+            options: pad(question
+                .options
+                .into_iter()
                 .map(|o| OptionDto {
-                    label: o.label.clone(),
-                    body: o.body.clone(),
+                    label: o.label,
+                    body: o.body,
                     is_correct: o.is_correct,
                 })
-                .collect(),
-            statements: q
-                .statements
-                .iter()
-                .map(|s| StatementDto {
-                    body: s.body.clone(),
-                    correct: s.correct,
-                })
-                .collect(),
-            numeric_answer: q.numeric_answer.map(|n| n.to_string()),
-            numeric_tolerance: Some(q.numeric_tolerance.to_string()),
+                .collect()),
+            statements: if question.statements.is_empty() {
+                vec![StatementDto {
+                    body: String::new(),
+                    correct: None,
+                }]
+            } else {
+                question
+                    .statements
+                    .into_iter()
+                    .map(|s| StatementDto {
+                        body: s.body,
+                        correct: s.correct,
+                    })
+                    .collect()
+            },
+            numeric_answer: question.numeric_answer.map(|n| n.to_string()).unwrap_or_default(),
+            numeric_tolerance: question.numeric_tolerance.to_string(),
         }
     }
 }
 
-fn number(input: Option<String>) -> Result<Option<f64>, ContentError> {
-    match input.as_deref().map(str::trim) {
-        None | Some("") => Ok(None),
-        Some(text) => parse_number(text)
+fn number(text: &str) -> Result<Option<f64>, ContentError> {
+    match text.trim() {
+        "" => Ok(None),
+        text => parse_number(text)
             .map(Some)
             .ok_or_else(|| ContentError::InvalidValue("angka", text.to_string())),
     }
@@ -152,48 +207,49 @@ fn number(input: Option<String>) -> Result<Option<f64>, ContentError> {
 impl TryFrom<QuestionDto> for Question {
     type Error = ContentError;
 
-    fn try_from(d: QuestionDto) -> Result<Self, Self::Error> {
+    /// Hanya bagian yang sesuai tipe soal yang disimpan.
+    fn try_from(dto: QuestionDto) -> Result<Self, Self::Error> {
+        let kind = QuestionKind::parse(&dto.kind)?;
+        let has_options = matches!(kind, QuestionKind::Pg | QuestionKind::Majemuk);
+        let too_long = |text: &str| text.chars().count() > 20_000;
+        if too_long(&dto.body) || too_long(&dto.stimulus) || too_long(&dto.explanation) {
+            return Err(ContentError::InvalidValue("teks", "maksimal 20.000 karakter".into()));
+        }
+        if dto.options.len() > 8 || dto.statements.len() > 10 {
+            return Err(ContentError::InvalidValue("jumlah pilihan", "terlalu banyak".into()));
+        }
         Ok(Self {
-            kind: QuestionKind::parse(&d.kind)?,
-            body: d.body,
-            explanation: d.explanation,
-            quick_trick: d.quick_trick.filter(|t| !t.trim().is_empty()),
-            image_path: d.image_path,
-            options: d
+            id: None,
+            kind,
+            topic: dto.topic.trim().chars().take(100).collect(),
+            difficulty: Difficulty::parse(&dto.difficulty)?,
+            stimulus: dto.stimulus,
+            body: dto.body,
+            explanation: dto.explanation,
+            quick_trick: Some(dto.quick_trick).filter(|t| !t.trim().is_empty()),
+            image_path: dto.image_path,
+            options: dto
                 .options
                 .into_iter()
-                .map(|o| AnswerOption {
-                    label: o.label,
+                .filter(|_| has_options)
+                .zip('A'..)
+                .map(|(o, label)| AnswerOption {
+                    label: label.to_string(),
                     body: o.body,
                     is_correct: o.is_correct,
                 })
                 .collect(),
-            statements: d
+            statements: dto
                 .statements
                 .into_iter()
+                .filter(|_| kind == QuestionKind::BenarSalah)
                 .map(|s| Statement {
                     body: s.body,
                     correct: s.correct,
                 })
                 .collect(),
-            numeric_answer: number(d.numeric_answer)?,
-            numeric_tolerance: number(d.numeric_tolerance)?.unwrap_or(0.0),
-        })
-    }
-}
-
-impl TryFrom<SectionDto> for Section {
-    type Error = ContentError;
-
-    fn try_from(d: SectionDto) -> Result<Self, Self::Error> {
-        Ok(Self {
-            subtest: SubtestType::parse(&d.subtest)?,
-            duration_minutes: d.duration_minutes,
-            questions: d
-                .questions
-                .into_iter()
-                .map(Question::try_from)
-                .collect::<Result<Vec<_>, _>>()?,
+            numeric_answer: number(&dto.numeric_answer)?.filter(|_| kind == QuestionKind::IsianAngka),
+            numeric_tolerance: number(&dto.numeric_tolerance)?.unwrap_or(0.0).max(0.0),
         })
     }
 }

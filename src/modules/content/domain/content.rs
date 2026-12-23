@@ -1,103 +1,100 @@
+use std::collections::HashSet;
+
 use super::error::ContentError;
 use super::question::Question;
-use super::types::{ContentKind, ContentMode, ContentStatus, SubtestType};
+use super::types::{Category, ContentStatus, SubtestType};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
+    pub id: Option<u64>,
     pub subtest: SubtestType,
+    pub question_target: u32,
     pub duration_minutes: u32,
     pub questions: Vec<Question>,
 }
 
+/// Konten beserta versi yang sedang dikerjakan. `has_draft` salah berarti semua versinya beku.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Content {
     pub id: Option<u64>,
     pub title: String,
-    pub kind: ContentKind,
-    pub mode: Option<ContentMode>,
+    pub category: Category,
     pub status: ContentStatus,
-    pub is_trial_only: bool,
+    pub internal_note: String,
+    pub transition_seconds: u32,
+    pub has_draft: bool,
     pub sections: Vec<Section>,
 }
 
 impl Content {
-    pub fn new_draft(title: &str, kind: ContentKind, mode: Option<ContentMode>) -> Result<Self, ContentError> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err(ContentError::EmptyTitle);
-        }
-        Ok(Self {
+    pub fn new_draft(title: &str, category: Category, sections: Vec<Section>) -> Result<Self, ContentError> {
+        let mut content = Self {
             id: None,
-            title: title.to_string(),
-            kind,
-            mode: if kind == ContentKind::Subtest { None } else { mode },
+            title: String::new(),
+            category,
             status: ContentStatus::Draft,
-            is_trial_only: false,
+            internal_note: String::new(),
+            transition_seconds: 0,
+            has_draft: true,
             sections: vec![],
-        })
+        };
+        content.configure(title, sections)?;
+        Ok(content)
     }
 
-    pub fn total_minutes(&self) -> u32 {
-        self.sections.iter().map(|s| s.duration_minutes).sum()
-    }
-
-    pub fn total_questions(&self) -> usize {
-        self.sections.iter().map(|s| s.questions.len()).sum()
-    }
-
-    fn ensure_editable(&self) -> Result<(), ContentError> {
+    pub fn ensure_editable(&self) -> Result<(), ContentError> {
         if self.status == ContentStatus::Archived {
             return Err(ContentError::Archived);
         }
+        if !self.has_draft {
+            return Err(ContentError::Frozen);
+        }
         Ok(())
     }
 
-    pub fn rename(&mut self, title: &str) -> Result<(), ContentError> {
+    /// Ubah judul dan susunan subtes. Soal tetap menempel di section asalnya.
+    pub fn configure(&mut self, title: &str, sections: Vec<Section>) -> Result<(), ContentError> {
         self.ensure_editable()?;
         let title = title.trim();
-        if title.is_empty() {
+        if title.is_empty() || title.chars().count() > 200 {
             return Err(ContentError::EmptyTitle);
         }
-        self.title = title.to_string();
-        Ok(())
-    }
-
-    /// Konten Ready tetap boleh diedit, asal hasil editnya tetap lengkap.
-    pub fn replace_sections(&mut self, sections: Vec<Section>) -> Result<(), ContentError> {
-        self.ensure_editable()?;
-        let previous = std::mem::replace(&mut self.sections, sections);
-        if self.status == ContentStatus::Ready {
-            let problems = self.readiness_problems();
-            if !problems.is_empty() {
-                self.sections = previous;
-                return Err(ContentError::NotReady(problems));
-            }
+        let subtests: HashSet<_> = sections.iter().map(|s| s.subtest.as_str()).collect();
+        let count_fits = match self.category {
+            Category::Subtes => sections.len() == 1,
+            _ => !sections.is_empty(),
+        };
+        let limits_fit = sections
+            .iter()
+            .all(|s| (1..=200).contains(&s.question_target) && s.duration_minutes <= 300);
+        if !count_fits || !limits_fit || subtests.len() != sections.len() {
+            return Err(ContentError::InvalidSections);
         }
+        self.title = title.to_string();
+        self.sections = sections;
         Ok(())
     }
 
     pub fn readiness_problems(&self) -> Vec<String> {
         let mut p = Vec::new();
-        if self.kind == ContentKind::Tryout && self.mode.is_none() {
-            p.push("tryout wajib punya mode latihan atau simulasi".to_string());
-        }
-        if self.kind == ContentKind::Subtest && self.sections.len() != 1 {
-            p.push("konten subtes harus tepat 1 section".to_string());
-        }
         if self.sections.is_empty() {
-            p.push("belum ada section".to_string());
+            p.push("belum ada subtes".to_string());
         }
-        for (i, section) in self.sections.iter().enumerate() {
-            let name = format!("section {} ({})", i + 1, section.subtest.as_str());
+        for section in &self.sections {
+            let name = section.subtest.as_str().to_uppercase();
             if section.duration_minutes == 0 {
                 p.push(format!("{name}: durasi harus lebih dari 0"));
             }
-            if section.questions.is_empty() {
-                p.push(format!("{name}: belum ada soal"));
+            if section.questions.len() != section.question_target as usize {
+                p.push(format!(
+                    "{name}: baru ada {} dari {} soal",
+                    section.questions.len(),
+                    section.question_target
+                ));
             }
-            for (j, question) in section.questions.iter().enumerate() {
+            for (index, question) in section.questions.iter().enumerate() {
                 for problem in question.problems() {
-                    p.push(format!("{name} soal {}: {problem}", j + 1));
+                    p.push(format!("{name} soal {}: {problem}", index + 1));
                 }
             }
         }
@@ -111,19 +108,18 @@ impl Content {
             return Err(ContentError::NotReady(problems));
         }
         self.status = ContentStatus::Ready;
+        self.has_draft = false;
         Ok(())
     }
 
-    pub fn archive(&mut self) {
-        self.status = ContentStatus::Archived;
-    }
-
-    pub fn duplicate(&self) -> Self {
-        Self {
-            id: None,
-            title: format!("{} (salinan)", self.title),
-            status: ContentStatus::Draft,
-            ..self.clone()
+    pub fn begin_revision(&mut self) -> Result<(), ContentError> {
+        match self.status {
+            ContentStatus::Ready if !self.has_draft => {
+                self.has_draft = true;
+                Ok(())
+            }
+            ContentStatus::Archived => Err(ContentError::Archived),
+            _ => Err(ContentError::InvalidValue("status", self.status.as_str().into())),
         }
     }
 }
@@ -133,72 +129,66 @@ mod tests {
     use super::*;
     use crate::modules::content::domain::question::fixtures::valid_pg;
 
-    fn section(duration: u32) -> Section {
+    fn section(subtest: SubtestType, duration: u32) -> Section {
         Section {
-            subtest: SubtestType::Pu,
+            id: None,
+            subtest,
+            question_target: 1,
             duration_minutes: duration,
             questions: vec![valid_pg()],
         }
     }
 
-    fn tryout() -> Content {
-        Content::new_draft("TO 1", ContentKind::Tryout, Some(ContentMode::Simulasi)).unwrap()
+    fn tryout(sections: Vec<Section>) -> Content {
+        Content::new_draft("TO 1", Category::Simulasi, sections).unwrap()
     }
 
     #[test]
     fn judul_kosong_ditolak() {
-        assert_eq!(
-            Content::new_draft("  ", ContentKind::Tryout, None),
-            Err(ContentError::EmptyTitle)
-        );
+        let result = Content::new_draft("  ", Category::Latihan, vec![section(SubtestType::Pu, 1)]);
+        assert_eq!(result, Err(ContentError::EmptyTitle));
     }
 
     #[test]
-    fn konten_lengkap_bisa_ready() {
-        let mut c = tryout();
-        c.replace_sections(vec![section(30), section(20)]).unwrap();
+    fn konten_lengkap_bisa_ready_lalu_beku() {
+        let mut c = tryout(vec![section(SubtestType::Pu, 30), section(SubtestType::Pk, 20)]);
         c.mark_ready().unwrap();
         assert_eq!(c.status, ContentStatus::Ready);
-        assert_eq!(c.total_minutes(), 50);
+        assert_eq!(c.ensure_editable(), Err(ContentError::Frozen));
     }
 
     #[test]
-    fn durasi_nol_tidak_bisa_ready() {
-        let mut c = tryout();
-        c.replace_sections(vec![section(0)]).unwrap();
+    fn durasi_nol_dan_soal_kurang_tidak_bisa_ready() {
+        let mut c = tryout(vec![section(SubtestType::Pu, 0)]);
+        assert!(matches!(c.mark_ready(), Err(ContentError::NotReady(_))));
+        let mut c = tryout(vec![section(SubtestType::Pu, 10)]);
+        c.sections[0].question_target = 2;
         assert!(matches!(c.mark_ready(), Err(ContentError::NotReady(_))));
     }
 
     #[test]
-    fn konten_ready_tidak_boleh_diedit_jadi_rusak() {
-        let mut c = tryout();
-        c.replace_sections(vec![section(30)]).unwrap();
+    fn revisi_hanya_dari_ready() {
+        let mut c = tryout(vec![section(SubtestType::Pu, 10)]);
+        assert!(c.begin_revision().is_err());
         c.mark_ready().unwrap();
-        assert!(c.replace_sections(vec![]).is_err());
-        assert_eq!(c.sections.len(), 1);
+        c.begin_revision().unwrap();
+        assert!(c.ensure_editable().is_ok());
+        assert_eq!(c.status, ContentStatus::Ready);
     }
 
     #[test]
-    fn konten_arsip_tidak_bisa_diubah() {
-        let mut c = tryout();
-        c.archive();
-        assert_eq!(c.rename("Baru"), Err(ContentError::Archived));
+    fn arsip_tidak_bisa_diubah() {
+        let mut c = tryout(vec![section(SubtestType::Pu, 10)]);
+        c.status = ContentStatus::Archived;
+        assert_eq!(c.configure("Baru", vec![]), Err(ContentError::Archived));
+        assert_eq!(c.begin_revision(), Err(ContentError::Archived));
     }
 
     #[test]
-    fn duplikat_jadi_draft_baru() {
-        let mut c = tryout();
-        c.replace_sections(vec![section(30)]).unwrap();
-        c.mark_ready().unwrap();
-        let copy = c.duplicate();
-        assert_eq!(copy.status, ContentStatus::Draft);
-        assert_eq!(copy.id, None);
-        assert_eq!(copy.title, "TO 1 (salinan)");
-    }
-
-    #[test]
-    fn subtes_tidak_punya_mode() {
-        let c = Content::new_draft("PU 1", ContentKind::Subtest, Some(ContentMode::Latihan)).unwrap();
-        assert_eq!(c.mode, None);
+    fn subtes_ganda_dan_konten_subtes_lebih_dari_satu_ditolak() {
+        let twice = vec![section(SubtestType::Pu, 1), section(SubtestType::Pu, 1)];
+        assert!(Content::new_draft("X", Category::Latihan, twice).is_err());
+        let two = vec![section(SubtestType::Pu, 1), section(SubtestType::Pk, 1)];
+        assert!(Content::new_draft("X", Category::Subtes, two).is_err());
     }
 }

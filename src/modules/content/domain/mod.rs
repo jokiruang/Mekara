@@ -6,4 +6,6 @@ mod types;
 pub use content::{Content, Section};
 pub use error::ContentError;
 pub use question::{AnswerOption, Question, Statement};
-pub use types::{ContentKind, ContentMode, ContentStatus, QuestionKind, SubtestType, parse_number};
+pub use types::{
+    Category, ContentKind, ContentMode, ContentStatus, Difficulty, QuestionKind, SubtestType, parse_number,
+};

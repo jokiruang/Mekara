@@ -1,164 +1,176 @@
-use super::error::ContentAppError;
-use super::ports::{ContentRepository, ContentSummary};
-use crate::modules::content::domain::{Content, ContentKind, ContentMode, Section};
+use super::import::{ImportPreview, QuestionSheet, parse_rows};
+use super::ports::{BulkSummary, ContentRepository, ContentUsage, MediaLibrary};
+use crate::modules::content::domain::{Category, Content, ContentError, ContentStatus, Question, Section};
+use crate::shared::AppError;
 
-pub struct ContentService<'a, R> {
+pub struct ContentService<'a, R, M> {
     repo: &'a R,
+    media: &'a M,
 }
 
-impl<'a, R: ContentRepository> ContentService<'a, R> {
-    pub fn new(repo: &'a R) -> Self {
-        Self { repo }
+impl<'a, R: ContentRepository, M: MediaLibrary> ContentService<'a, R, M> {
+    pub fn new(repo: &'a R, media: &'a M) -> Self {
+        Self { repo, media }
     }
 
     pub async fn create(
         &self,
         title: &str,
-        kind: ContentKind,
-        mode: Option<ContentMode>,
+        category: Category,
+        note: &str,
+        transition_seconds: u32,
+        sections: Vec<Section>,
         by: u64,
-    ) -> Result<u64, ContentAppError> {
-        let content = Content::new_draft(title, kind, mode)?;
+    ) -> Result<u64, AppError> {
+        let mut content = Content::new_draft(title, category, sections)?;
+        content.internal_note = note.trim().chars().take(500).collect();
+        content.transition_seconds = transition_seconds.min(300);
         self.repo.insert(&content, by).await
     }
 
-    pub async fn get(&self, id: u64) -> Result<Content, ContentAppError> {
-        self.repo.find(id).await?.ok_or(ContentAppError::NotFound)
-    }
-
-    pub async fn list(&self) -> Result<Vec<ContentSummary>, ContentAppError> {
-        self.repo.list().await
-    }
-
-    pub async fn save_draft(&self, id: u64, title: &str, sections: Vec<Section>) -> Result<Content, ContentAppError> {
-        let mut content = self.get(id).await?;
-        content.rename(title)?;
-        content.replace_sections(sections)?;
-        self.repo.update(&content).await?;
-        Ok(content)
-    }
-
-    pub async fn mark_ready(&self, id: u64) -> Result<Content, ContentAppError> {
-        let mut content = self.get(id).await?;
-        content.mark_ready()?;
-        self.repo.update(&content).await?;
-        Ok(content)
-    }
-
-    pub async fn archive(&self, id: u64) -> Result<(), ContentAppError> {
-        let mut content = self.get(id).await?;
-        content.archive();
-        self.repo.update(&content).await
-    }
-
-    pub async fn duplicate(&self, id: u64, by: u64) -> Result<u64, ContentAppError> {
-        let content = self.get(id).await?;
-        self.repo.insert(&content.duplicate(), by).await
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Mutex;
-
-    use super::*;
-    use crate::modules::content::domain::{ContentError, ContentStatus, SubtestType};
-
-    #[derive(Default)]
-    struct FakeRepo(Mutex<Vec<Content>>);
-
-    impl ContentRepository for FakeRepo {
-        async fn insert(&self, content: &Content, _by: u64) -> Result<u64, ContentAppError> {
-            let mut all = self.0.lock().unwrap();
-            let id = all.len() as u64 + 1;
-            all.push(Content {
-                id: Some(id),
-                ..content.clone()
-            });
-            Ok(id)
+    pub async fn update(
+        &self,
+        id: u64,
+        title: &str,
+        note: &str,
+        transition_seconds: u32,
+        sections: Vec<Section>,
+    ) -> Result<(), AppError> {
+        let mut content = self.repo.lock(id).await?;
+        let mut before: Vec<_> = content.sections.iter().map(|s| (s.id, s.subtest.as_str())).collect();
+        let mut after: Vec<_> = sections.iter().map(|s| (s.id, s.subtest.as_str())).collect();
+        before.sort_unstable();
+        after.sort_unstable();
+        // Subtes tidak bisa ditambah atau dibuang di sini, supaya soal tidak ikut hilang diam-diam.
+        if before != after {
+            return Err(ContentError::InvalidSections.into());
         }
-
-        async fn find(&self, id: u64) -> Result<Option<Content>, ContentAppError> {
-            Ok(self.0.lock().unwrap().iter().find(|c| c.id == Some(id)).cloned())
-        }
-
-        async fn update(&self, content: &Content) -> Result<(), ContentAppError> {
-            let mut all = self.0.lock().unwrap();
-            let slot = all
-                .iter_mut()
-                .find(|c| c.id == content.id)
-                .ok_or(ContentAppError::NotFound)?;
-            *slot = content.clone();
-            Ok(())
-        }
-
-        async fn list(&self) -> Result<Vec<ContentSummary>, ContentAppError> {
-            Ok(self
-                .0
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|c| ContentSummary {
-                    id: c.id.unwrap(),
-                    title: c.title.clone(),
-                    kind: c.kind,
-                    status: c.status,
-                })
-                .collect())
-        }
+        content.configure(title, sections)?;
+        content.internal_note = note.trim().chars().take(500).collect();
+        content.transition_seconds = transition_seconds.min(300);
+        self.repo.save_info(&content).await
     }
 
-    #[tokio::test]
-    async fn buat_lalu_ambil() {
-        let repo = FakeRepo::default();
-        let service = ContentService::new(&repo);
-        let id = service
-            .create("TO 1", ContentKind::Tryout, Some(ContentMode::Latihan), 1)
-            .await
-            .unwrap();
-        assert_eq!(service.get(id).await.unwrap().status, ContentStatus::Draft);
-        assert_eq!(service.list().await.unwrap().len(), 1);
+    pub async fn save_question(
+        &self,
+        content_id: u64,
+        section_id: u64,
+        id: Option<u64>,
+        question: &Question,
+    ) -> Result<(u64, bool), AppError> {
+        let content = self.repo.lock(content_id).await?;
+        content.ensure_editable()?;
+        if !content.sections.iter().any(|s| s.id == Some(section_id)) {
+            return Err(AppError::NotFound);
+        }
+        if let Some(path) = &question.image_path
+            && !self.media.exists(path).await?
+        {
+            return Err(AppError::invalid("Gambar tidak dikenal. Unggah ulang gambarnya."));
+        }
+        let id = self.repo.save_question(section_id, id, question).await?;
+        Ok((id, question.problems().is_empty()))
     }
 
-    #[tokio::test]
-    async fn konten_kosong_tidak_bisa_ready() {
-        let repo = FakeRepo::default();
-        let service = ContentService::new(&repo);
-        let id = service
-            .create("TO 1", ContentKind::Tryout, Some(ContentMode::Latihan), 1)
-            .await
-            .unwrap();
-        let result = service.mark_ready(id).await;
-        assert!(matches!(
-            result,
-            Err(ContentAppError::Domain(ContentError::NotReady(_)))
-        ));
+    pub async fn delete_questions(&self, content_id: u64, ids: &[u64]) -> Result<(), AppError> {
+        self.repo.lock(content_id).await?.ensure_editable()?;
+        self.repo.delete_questions(content_id, ids).await
     }
 
-    #[tokio::test]
-    async fn arsip_tidak_bisa_disimpan_lagi() {
-        let repo = FakeRepo::default();
-        let service = ContentService::new(&repo);
-        let id = service
-            .create("TO 1", ContentKind::Tryout, Some(ContentMode::Latihan), 1)
-            .await
-            .unwrap();
-        service.archive(id).await.unwrap();
-        let section = Section {
-            subtest: SubtestType::Pu,
-            duration_minutes: 10,
-            questions: vec![],
+    pub async fn mark_ready(&self, id: u64) -> Result<(), AppError> {
+        self.repo.lock(id).await?.mark_ready()?;
+        self.repo.publish(id).await
+    }
+
+    pub async fn revise(&self, id: u64) -> Result<(), AppError> {
+        self.repo.lock(id).await?.begin_revision()?;
+        self.repo.copy_version(id, id).await
+    }
+
+    pub async fn duplicate(&self, id: u64, by: u64) -> Result<u64, AppError> {
+        let source = self.repo.lock(id).await?;
+        let title: String = source.title.chars().take(190).collect();
+        let copy = Content {
+            id: None,
+            title: format!("{title} (salinan)"),
+            status: ContentStatus::Draft,
+            has_draft: true,
+            sections: vec![],
+            ..source
         };
-        let result = service.save_draft(id, "TO 1", vec![section]).await;
-        assert!(matches!(result, Err(ContentAppError::Domain(ContentError::Archived))));
+        let copy_id = self.repo.insert(&copy, by).await?;
+        self.repo.copy_version(id, copy_id).await?;
+        Ok(copy_id)
     }
 
-    #[tokio::test]
-    async fn konten_tidak_ada() {
-        let repo = FakeRepo::default();
-        assert!(matches!(
-            ContentService::new(&repo).get(99).await,
-            Err(ContentAppError::NotFound)
-        ));
+    pub async fn archive(&self, id: u64) -> Result<(), AppError> {
+        self.repo.lock(id).await?;
+        self.repo.archive(id).await
+    }
+
+    pub async fn bulk_summary(&self, ids: &[u64]) -> Result<BulkSummary, AppError> {
+        let mut summary = BulkSummary::default();
+        for usage in self.repo.usage(ids).await? {
+            if usage.deletable {
+                summary.deletable.push(usage.title);
+            } else {
+                summary.archivable.push(usage.title);
+            }
+        }
+        Ok(summary)
+    }
+
+    /// Yang belum pernah dipakai dihapus, sisanya diarsipkan. Statusnya dicek ulang setelah dikunci.
+    pub async fn bulk_remove(&self, ids: &[u64]) -> Result<Vec<ContentUsage>, AppError> {
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in &ids {
+            self.repo.lock(*id).await?;
+        }
+        let usages = self.repo.usage(&ids).await?;
+        for usage in &usages {
+            if usage.deletable {
+                self.repo.delete(usage.id).await?;
+            } else {
+                self.repo.archive(usage.id).await?;
+            }
+        }
+        Ok(usages)
+    }
+
+    pub async fn preview_import(
+        &self,
+        content_id: u64,
+        file_name: &str,
+        sheet: QuestionSheet,
+        by: u64,
+    ) -> Result<ImportPreview, AppError> {
+        let content = self.repo.find(content_id).await?;
+        content.ensure_editable()?;
+        let allowed: Vec<_> = content.sections.iter().map(|s| s.subtest).collect();
+        let (mut preview, questions) = parse_rows(sheet, &allowed);
+        preview.batch_id = self
+            .repo
+            .save_import(content_id, file_name, &preview, &questions, by)
+            .await?;
+        Ok(preview)
+    }
+
+    pub async fn confirm_import(&self, batch_id: u64) -> Result<(u64, usize), AppError> {
+        let (content_id, questions) = self.repo.take_import(batch_id).await?;
+        let content = self.repo.lock(content_id).await?;
+        content.ensure_editable()?;
+        for parsed in &questions {
+            let (subtest, question) = parsed.build().map_err(AppError::Invalid)?;
+            let section_id = content
+                .sections
+                .iter()
+                .find(|s| s.subtest == subtest)
+                .and_then(|s| s.id)
+                .ok_or(ContentError::InvalidSections)?;
+            self.repo.save_question(section_id, None, &question).await?;
+        }
+        Ok((content_id, questions.len()))
     }
 }

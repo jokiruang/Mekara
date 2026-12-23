@@ -1,187 +1,529 @@
 use laravel::db;
-use laravel::model::{create, update};
+use serde::Deserialize;
+use serde_json::Value;
 
-use super::mapper;
-use super::models::{
-    ContentRow, ContentSectionRow, ContentVersionRow, QuestionOptionRow, QuestionRow, QuestionStatementRow,
+use super::rows::{QuestionRow, SectionRow};
+use crate::modules::content::application::{
+    ContentFilter, ContentListItem, ContentRepository, ContentUsage, ImportPreview, ParsedQuestion, Published,
+    PublishedContent, SectionSlots, Slot,
 };
-use crate::modules::content::application::{ContentAppError, ContentRepository, ContentSummary};
-use crate::modules::content::domain::{Content, Section};
+use crate::modules::content::domain::{Category, Content, ContentKind, ContentMode, ContentStatus, Question, Section};
+use crate::shared::db::{decode, decode_page, like, next_code};
+use crate::shared::{AppError, PER_PAGE, Page};
 
 pub struct PgContentRepository;
 
-fn repo_err(e: laravel::Error) -> ContentAppError {
-    ContentAppError::Repository(e.to_string())
+#[derive(Deserialize)]
+struct Head {
+    id: u64,
+    title: String,
+    kind: String,
+    mode: Option<String>,
+    status: String,
+    internal_note: String,
+    has_draft: bool,
+    working_version: Option<u64>,
+    transition_seconds: u32,
 }
 
-async fn write_sections(vid: u64, sections: &[Section]) -> laravel::Result<()> {
-    for (i, section) in sections.iter().enumerate() {
-        let srow = create!(ContentSectionRow {
-            version_id: vid,
-            subtest_type: section.subtest.as_str(),
-            position: i as i32,
-            duration_minutes: section.duration_minutes as i32,
-        })
+async fn head(id: u64) -> Result<Head, AppError> {
+    let row = db::query!(
+        "SELECT json_build_object(
+            'id', c.id, 'title', c.title, 'kind', c.kind, 'mode', c.mode, 'status', c.status,
+            'internal_note', c.internal_note, 'has_draft', c.draft_version_id IS NOT NULL,
+            'working_version', v.id, 'transition_seconds', COALESCE(v.transition_seconds, 0))
+         FROM contents c
+         LEFT JOIN content_versions v ON v.id = COALESCE(c.draft_version_id, c.current_version_id)
+         WHERE c.id = {id}"
+    )
+    .scalar::<Value>()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    decode(Some(row))
+}
+
+async fn load(id: u64) -> Result<Content, AppError> {
+    let head = head(id).await?;
+    let kind = ContentKind::parse(&head.kind)?;
+    let mode = head.mode.as_deref().map(ContentMode::parse).transpose()?;
+    let sections = match head.working_version {
+        Some(version) => load_sections(version).await?,
+        None => vec![],
+    };
+    Ok(Content {
+        id: Some(head.id),
+        title: head.title,
+        category: Category::from_columns(kind, mode),
+        status: ContentStatus::parse(&head.status)?,
+        internal_note: head.internal_note,
+        transition_seconds: head.transition_seconds,
+        has_draft: head.has_draft,
+        sections,
+    })
+}
+
+async fn load_sections(version_id: u64) -> Result<Vec<Section>, AppError> {
+    let rows = db::query!(
+        "SELECT COALESCE(json_agg(json_build_object(
+            'id', s.id, 'subtest', s.subtest_type, 'question_target', s.question_target,
+            'duration_minutes', s.duration_minutes,
+            'questions', COALESCE((
+                SELECT json_agg(json_build_object(
+                    'id', q.id, 'kind', q.kind, 'topic', q.topic, 'difficulty', q.difficulty,
+                    'stimulus', q.stimulus, 'image_path', q.image_path, 'body', q.body,
+                    'explanation', q.explanation, 'quick_trick', q.quick_trick,
+                    'numeric_answer', q.numeric_answer, 'numeric_tolerance', q.numeric_tolerance,
+                    'options', COALESCE((
+                        SELECT json_agg(json_build_object('label', o.label, 'body', o.body, 'is_correct', o.is_correct)
+                            ORDER BY o.id)
+                        FROM question_options o WHERE o.question_id = q.id), '[]'),
+                    'statements', COALESCE((
+                        SELECT json_agg(json_build_object('body', t.body, 'correct', t.correct_value) ORDER BY t.position)
+                        FROM question_statements t WHERE t.question_id = q.id), '[]')
+                ) ORDER BY q.position)
+                FROM questions q WHERE q.section_id = s.id), '[]')
+         ) ORDER BY s.position), '[]')
+         FROM content_sections s WHERE s.version_id = {version_id}"
+    )
+    .scalar::<Value>()
+    .await?;
+    let rows: Vec<SectionRow> = decode(rows)?;
+    Ok(rows.into_iter().map(Section::try_from).collect::<Result<_, _>>()?)
+}
+
+async fn load_question(id: u64) -> Result<Question, AppError> {
+    let row = db::query!(
+        "SELECT json_build_object(
+            'id', q.id, 'kind', q.kind, 'topic', q.topic, 'difficulty', q.difficulty,
+            'stimulus', q.stimulus, 'image_path', q.image_path, 'body', q.body,
+            'explanation', q.explanation, 'quick_trick', q.quick_trick,
+            'numeric_answer', q.numeric_answer, 'numeric_tolerance', q.numeric_tolerance,
+            'options', COALESCE((
+                SELECT json_agg(json_build_object('label', o.label, 'body', o.body, 'is_correct', o.is_correct) ORDER BY o.id)
+                FROM question_options o WHERE o.question_id = q.id), '[]'),
+            'statements', COALESCE((
+                SELECT json_agg(json_build_object('body', t.body, 'correct', t.correct_value) ORDER BY t.position)
+                FROM question_statements t WHERE t.question_id = q.id), '[]'))
+         FROM questions q WHERE q.id = {id}"
+    )
+    .scalar::<Value>()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    let row: QuestionRow = decode(Some(row))?;
+    Ok(row.try_into()?)
+}
+
+async fn new_version(content_id: u64, transition_seconds: u32) -> Result<u64, AppError> {
+    let seconds = i64::from(transition_seconds);
+    let id = db::query!(
+        "INSERT INTO content_versions (content_id, version_no, transition_seconds)
+         SELECT {content_id}, COALESCE(MAX(version_no), 0) + 1, {seconds}::bigint::int
+         FROM content_versions WHERE content_id = {content_id}
+         RETURNING id"
+    )
+    .scalar::<u64>()
+    .await?
+    .ok_or_else(|| AppError::system("versi tidak terbuat"))?;
+    db::query!("UPDATE contents SET draft_version_id = {id}, updated_at = now() WHERE id = {content_id}")
+        .update()
         .await?;
+    Ok(id)
+}
 
-        for (j, q) in section.questions.iter().enumerate() {
-            let qrow = create!(QuestionRow {
-                section_id: srow.id,
-                position: j as i32,
-                kind: q.kind.as_str(),
-                body: q.body.as_str(),
-                explanation: q.explanation.as_str(),
-                quick_trick: q.quick_trick.clone(),
-                image_path: q.image_path.clone(),
-                numeric_answer: q.numeric_answer,
-                numeric_tolerance: q.numeric_tolerance,
-            })
-            .await?;
-
-            for o in &q.options {
-                create!(QuestionOptionRow {
-                    question_id: qrow.id,
-                    label: o.label.as_str(),
-                    body: o.body.as_str(),
-                    is_correct: o.is_correct,
-                })
-                .await?;
-            }
-            for (k, s) in q.statements.iter().enumerate() {
-                create!(QuestionStatementRow {
-                    question_id: qrow.id,
-                    position: k as i32,
-                    body: s.body.as_str(),
-                    correct_value: s.correct,
-                })
-                .await?;
-            }
-        }
+async fn replace_answers(question_id: u64, question: &Question) -> Result<(), AppError> {
+    db::query!("DELETE FROM question_options WHERE question_id = {question_id}")
+        .delete()
+        .await?;
+    db::query!("DELETE FROM question_statements WHERE question_id = {question_id}")
+        .delete()
+        .await?;
+    for option in &question.options {
+        let (label, body, is_correct) = (&option.label, &option.body, option.is_correct);
+        db::query!(
+            "INSERT INTO question_options (question_id, label, body, is_correct)
+             VALUES ({question_id}, {label}, {body}, {is_correct})"
+        )
+        .insert()
+        .await?;
+    }
+    for (position, statement) in question.statements.iter().enumerate() {
+        let (position, body, correct) = (position as i32, &statement.body, statement.correct);
+        db::query!(
+            "INSERT INTO question_statements (question_id, position, body, correct_value)
+             VALUES ({question_id}, {position}, {body}, {correct})"
+        )
+        .insert()
+        .await?;
     }
     Ok(())
 }
 
-async fn load_sections(vid: u64) -> Result<Vec<Section>, ContentAppError> {
-    let sections = ContentSectionRow::query()
-        .filter(ContentSectionRow::version_id.eq(vid))
-        .order_by(ContentSectionRow::position)
-        .get()
-        .await
-        .map_err(repo_err)?;
-    if sections.is_empty() {
-        return Ok(vec![]);
+impl ContentRepository for PgContentRepository {
+    async fn list(&self, filter: &ContentFilter) -> Result<Page<ContentListItem>, AppError> {
+        let (q, pattern) = (filter.q.trim(), like(&filter.q));
+        let (category, status, product) = (&filter.category, &filter.status, &filter.product);
+        let offset = Page::<()>::offset(filter.page);
+        let rows = db::query!(
+            "WITH base AS (
+                SELECT c.id, c.code, c.title, c.status, p.name AS product,
+                    CASE WHEN c.kind = 'subtest' THEN 'subtes' ELSE c.mode END AS category,
+                    COALESCE(c.draft_version_id, c.current_version_id) AS version_id,
+                    c.status = 'ready' AND c.draft_version_id IS NOT NULL AS revising
+                FROM contents c
+                LEFT JOIN product_items i ON i.content_id = c.id
+                LEFT JOIN products p ON p.id = i.product_id
+                WHERE ({q}::text = '' OR c.title ILIKE {pattern} OR c.code ILIKE {pattern})
+                    AND ({status}::text = '' OR c.status = {status})
+                    AND ({product}::text = '' OR ({product} = 'ada') = (p.id IS NOT NULL))
+            ), matched AS (SELECT * FROM base WHERE {category}::text = '' OR category = {category})
+            SELECT json_build_object(
+                'total', (SELECT count(*) FROM matched),
+                'items', COALESCE((SELECT json_agg(t) FROM (
+                    SELECT m.*,
+                        (SELECT count(*) FROM questions x JOIN content_sections s ON s.id = x.section_id
+                            WHERE s.version_id = m.version_id) AS question_count,
+                        (SELECT COALESCE(sum(s.duration_minutes), 0) FROM content_sections s
+                            WHERE s.version_id = m.version_id) AS duration_minutes
+                    FROM matched m ORDER BY m.id DESC LIMIT {PER_PAGE} OFFSET {offset}) t), '[]'))"
+        )
+        .scalar::<Value>()
+        .await?;
+        decode_page(rows, filter.page)
     }
 
-    let section_ids: Vec<u64> = sections.iter().map(|s| s.id).collect();
-    let questions = QuestionRow::query()
-        .filter(QuestionRow::section_id.is_in(section_ids))
-        .order_by(QuestionRow::position)
-        .get()
-        .await
-        .map_err(repo_err)?;
+    async fn code(&self, id: u64) -> Result<String, AppError> {
+        db::query!("SELECT code FROM contents WHERE id = {id}")
+            .scalar::<String>()
+            .await?
+            .ok_or(AppError::NotFound)
+    }
 
-    let (options, statements) = if questions.is_empty() {
-        (vec![], vec![])
-    } else {
-        let ids: Vec<u64> = questions.iter().map(|q| q.id).collect();
-        let options = QuestionOptionRow::query()
-            .filter(QuestionOptionRow::question_id.is_in(ids.clone()))
-            .order_by(QuestionOptionRow::id)
-            .get()
-            .await
-            .map_err(repo_err)?;
-        let statements = QuestionStatementRow::query()
-            .filter(QuestionStatementRow::question_id.is_in(ids))
-            .order_by(QuestionStatementRow::position)
-            .get()
-            .await
-            .map_err(repo_err)?;
-        (options, statements)
-    };
+    async fn insert(&self, content: &Content, by: u64) -> Result<u64, AppError> {
+        let year = laravel::now().year() % 100;
+        let prefix = match content.category {
+            Category::Latihan => format!("LTO-{year:02}"),
+            Category::Simulasi => format!("STO-{year:02}"),
+            Category::Subtes => format!("SUB-{year:02}"),
+        };
+        let code = next_code(&prefix).await?;
+        let (kind, mode) = content.category.to_columns();
+        let (kind, mode) = (kind.as_str(), mode.map(|m| m.as_str()));
+        let (title, note) = (&content.title, &content.internal_note);
+        let id = db::query!(
+            "INSERT INTO contents (code, title, kind, mode, internal_note, created_by)
+             VALUES ({code}, {title}, {kind}, {mode}, {note}, {by}) RETURNING id"
+        )
+        .scalar::<u64>()
+        .await?
+        .ok_or_else(|| AppError::system("konten tidak terbuat"))?;
+        if content.sections.is_empty() {
+            return Ok(id);
+        }
+        let version_id = new_version(id, content.transition_seconds).await?;
+        for (position, section) in content.sections.iter().enumerate() {
+            let (position, subtest) = (position as i32, section.subtest.as_str());
+            let (target, minutes) = (section.question_target as i32, section.duration_minutes as i32);
+            db::query!(
+                "INSERT INTO content_sections (version_id, subtest_type, position, question_target, duration_minutes)
+                 VALUES ({version_id}, {subtest}, {position}, {target}, {minutes})"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(id)
+    }
 
-    sections
-        .into_iter()
-        .map(|s| mapper::to_section(s, &questions, &options, &statements))
-        .collect()
+    async fn lock(&self, id: u64) -> Result<Content, AppError> {
+        db::query!("SELECT id FROM contents WHERE id = {id} FOR UPDATE")
+            .scalar::<u64>()
+            .await?
+            .ok_or(AppError::NotFound)?;
+        load(id).await
+    }
+
+    async fn find(&self, id: u64) -> Result<Content, AppError> {
+        load(id).await
+    }
+
+    async fn slots(&self, id: u64) -> Result<Vec<SectionSlots>, AppError> {
+        Ok(load(id)
+            .await?
+            .sections
+            .into_iter()
+            .map(|section| SectionSlots {
+                id: section.id.unwrap_or_default(),
+                subtest: section.subtest.as_str().into(),
+                question_target: section.question_target,
+                duration_minutes: section.duration_minutes,
+                questions: section
+                    .questions
+                    .iter()
+                    .map(|q| Slot {
+                        id: q.id.unwrap_or_default(),
+                        complete: q.problems().is_empty(),
+                    })
+                    .collect(),
+            })
+            .collect())
+    }
+
+    async fn save_info(&self, content: &Content) -> Result<(), AppError> {
+        let id = content.id.ok_or(AppError::NotFound)?;
+        let (title, note) = (&content.title, &content.internal_note);
+        let seconds = content.transition_seconds as i32;
+        db::query!("UPDATE contents SET title = {title}, internal_note = {note}, updated_at = now() WHERE id = {id}")
+            .update()
+            .await?;
+        db::query!(
+            "UPDATE content_versions SET transition_seconds = {seconds}
+             WHERE id = (SELECT draft_version_id FROM contents WHERE id = {id})"
+        )
+        .update()
+        .await?;
+        for (position, section) in content.sections.iter().enumerate() {
+            let (section_id, position) = (section.id, position as i32);
+            let (target, minutes) = (section.question_target as i32, section.duration_minutes as i32);
+            db::query!(
+                "UPDATE content_sections
+                 SET position = {position}, question_target = {target}, duration_minutes = {minutes}
+                 WHERE id = {section_id}"
+            )
+            .update()
+            .await?;
+        }
+        Ok(())
+    }
+
+    async fn question(&self, content_id: u64, id: u64) -> Result<Question, AppError> {
+        db::query!(
+            "SELECT q.id FROM questions q
+             JOIN content_sections s ON s.id = q.section_id
+             JOIN content_versions v ON v.id = s.version_id
+             WHERE q.id = {id} AND v.content_id = {content_id}"
+        )
+        .scalar::<u64>()
+        .await?
+        .ok_or(AppError::NotFound)?;
+        load_question(id).await
+    }
+
+    async fn save_question(&self, section_id: u64, id: Option<u64>, question: &Question) -> Result<u64, AppError> {
+        let q = question;
+        let (kind, topic, difficulty) = (q.kind.as_str(), &q.topic, q.difficulty.as_str());
+        let (stimulus, body, explanation) = (&q.stimulus, &q.body, &q.explanation);
+        let (trick, image) = (&q.quick_trick, &q.image_path);
+        let (answer, tolerance) = (q.numeric_answer, q.numeric_tolerance);
+        let saved = match id {
+            Some(id) => {
+                db::query!(
+                    "UPDATE questions SET kind = {kind}, topic = {topic}, difficulty = {difficulty},
+                        stimulus = {stimulus}, body = {body}, explanation = {explanation}, quick_trick = {trick},
+                        image_path = {image}, numeric_answer = {answer}, numeric_tolerance = {tolerance}
+                     WHERE id = {id} AND section_id = {section_id} RETURNING id"
+                )
+                .scalar::<u64>()
+                .await?
+            }
+            None => {
+                db::query!(
+                    "INSERT INTO questions (section_id, position, kind, topic, difficulty, stimulus, body, explanation,
+                        quick_trick, image_path, numeric_answer, numeric_tolerance)
+                     SELECT {section_id}, COALESCE(MAX(position) + 1, 0), {kind}, {topic}, {difficulty}, {stimulus},
+                        {body}, {explanation}, {trick}, {image}, {answer}::double precision, {tolerance}
+                     FROM questions WHERE section_id = {section_id} RETURNING id"
+                )
+                .scalar::<u64>()
+                .await?
+            }
+        };
+        let id = saved.ok_or(AppError::NotFound)?;
+        replace_answers(id, question).await?;
+        Ok(id)
+    }
+
+    async fn delete_questions(&self, content_id: u64, ids: &[u64]) -> Result<(), AppError> {
+        let ids = ids.to_vec();
+        db::query!(
+            "DELETE FROM questions WHERE id IN ({...ids}) AND section_id IN (
+                SELECT s.id FROM content_sections s JOIN contents c ON c.draft_version_id = s.version_id
+                WHERE c.id = {content_id})"
+        )
+        .delete()
+        .await?;
+        Ok(())
+    }
+
+    async fn publish(&self, id: u64) -> Result<(), AppError> {
+        db::query!(
+            "UPDATE content_versions SET frozen_at = now()
+             WHERE id = (SELECT draft_version_id FROM contents WHERE id = {id})"
+        )
+        .update()
+        .await?;
+        db::query!(
+            "UPDATE contents SET current_version_id = draft_version_id, draft_version_id = NULL, status = 'ready',
+                updated_at = now() WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        Ok(())
+    }
+
+    async fn copy_version(&self, from_content: u64, to_content: u64) -> Result<(), AppError> {
+        let source = head(from_content).await?;
+        let from = source.working_version.ok_or(AppError::NotFound)?;
+        let to = new_version(to_content, source.transition_seconds).await?;
+        db::query!(
+            "INSERT INTO content_sections (version_id, subtest_type, position, question_target, duration_minutes)
+             SELECT {to}, subtest_type, position, question_target, duration_minutes
+             FROM content_sections WHERE version_id = {from}"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO questions (section_id, position, kind, topic, difficulty, stimulus, body, explanation,
+                quick_trick, image_path, numeric_answer, numeric_tolerance)
+             SELECT n.id, q.position, q.kind, q.topic, q.difficulty, q.stimulus, q.body, q.explanation,
+                q.quick_trick, q.image_path, q.numeric_answer, q.numeric_tolerance
+             FROM questions q
+             JOIN content_sections o ON o.id = q.section_id AND o.version_id = {from}
+             JOIN content_sections n ON n.version_id = {to} AND n.position = o.position"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO question_options (question_id, label, body, is_correct)
+             SELECT nq.id, a.label, a.body, a.is_correct
+             FROM question_options a
+             JOIN questions q ON q.id = a.question_id
+             JOIN content_sections o ON o.id = q.section_id AND o.version_id = {from}
+             JOIN content_sections n ON n.version_id = {to} AND n.position = o.position
+             JOIN questions nq ON nq.section_id = n.id AND nq.position = q.position
+             ORDER BY a.id"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO question_statements (question_id, position, body, correct_value)
+             SELECT nq.id, a.position, a.body, a.correct_value
+             FROM question_statements a
+             JOIN questions q ON q.id = a.question_id
+             JOIN content_sections o ON o.id = q.section_id AND o.version_id = {from}
+             JOIN content_sections n ON n.version_id = {to} AND n.position = o.position
+             JOIN questions nq ON nq.section_id = n.id AND nq.position = q.position"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    async fn archive(&self, id: u64) -> Result<(), AppError> {
+        db::query!("UPDATE contents SET status = 'archived', updated_at = now() WHERE id = {id}")
+            .update()
+            .await?;
+        Ok(())
+    }
+
+    async fn delete(&self, id: u64) -> Result<(), AppError> {
+        db::query!("DELETE FROM contents WHERE id = {id}").delete().await?;
+        Ok(())
+    }
+
+    async fn usage(&self, ids: &[u64]) -> Result<Vec<ContentUsage>, AppError> {
+        let ids = ids.to_vec();
+        let rows = db::query!(
+            "SELECT COALESCE(json_agg(json_build_object('id', c.id, 'title', c.title, 'deletable',
+                c.status = 'draft' AND c.current_version_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM product_items x WHERE x.content_id = c.id)
+                AND NOT EXISTS (SELECT 1 FROM entitlements x WHERE x.content_id = c.id)
+                AND NOT EXISTS (SELECT 1 FROM attempts x WHERE x.content_id = c.id)) ORDER BY c.id), '[]')
+             FROM contents c WHERE c.id IN ({...ids}) AND c.status <> 'archived'"
+        )
+        .scalar::<Value>()
+        .await?;
+        decode(rows)
+    }
+
+    async fn save_import(
+        &self,
+        content_id: u64,
+        file_name: &str,
+        preview: &ImportPreview,
+        questions: &[ParsedQuestion],
+        by: u64,
+    ) -> Result<u64, AppError> {
+        let (valid, invalid) = (preview.valid as i32, preview.invalid as i32);
+        let payload = serde_json::to_value(questions).map_err(AppError::system)?;
+        db::query!(
+            "INSERT INTO import_batches (content_id, file_name, valid_count, invalid_count, payload, created_by)
+             VALUES ({content_id}, {file_name}, {valid}, {invalid}, {payload}, {by}) RETURNING id"
+        )
+        .scalar::<u64>()
+        .await?
+        .ok_or_else(|| AppError::system("batch import tidak terbuat"))
+    }
+
+    async fn take_import(&self, batch_id: u64) -> Result<(u64, Vec<ParsedQuestion>), AppError> {
+        let row = db::query!(
+            "UPDATE import_batches SET confirmed_at = now()
+             WHERE id = {batch_id} AND confirmed_at IS NULL AND invalid_count = 0 AND valid_count > 0
+             RETURNING json_build_array(content_id, payload)"
+        )
+        .scalar::<Value>()
+        .await?
+        .ok_or(AppError::NotFound)?;
+        decode(Some(row))
+    }
 }
 
-impl ContentRepository for PgContentRepository {
-    async fn insert(&self, content: &Content, by: u64) -> Result<u64, ContentAppError> {
-        db::transaction(async |_tx| {
-            let mut row = create!(ContentRow {
-                title: content.title.as_str(),
-                kind: content.kind.as_str(),
-                mode: content.mode.map(|m| m.as_str().to_string()),
-                status: content.status.as_str(),
-                is_trial_only: content.is_trial_only,
-                created_by: by,
-            })
-            .await?;
-            let id = row.id;
-            let version = create!(ContentVersionRow {
-                content_id: id,
-                version_no: 1
-            })
-            .await?;
-            update!(row {
-                current_version_id: Some(version.id)
-            })
-            .await?;
-            write_sections(version.id, &content.sections).await?;
-            Ok::<_, laravel::Error>(id)
-        })
-        .await
-        .map_err(repo_err)
+impl PublishedContent for PgContentRepository {
+    async fn published(&self, content_id: u64) -> Result<Published, AppError> {
+        let row = db::query!(
+            "SELECT json_build_object('version_id', v.id, 'title', c.title,
+                'category', CASE WHEN c.kind = 'subtest' THEN 'subtes' ELSE c.mode END,
+                'transition_seconds', v.transition_seconds)
+             FROM contents c JOIN content_versions v ON v.id = c.current_version_id WHERE c.id = {content_id}"
+        )
+        .scalar::<Value>()
+        .await?
+        .ok_or(AppError::NotFound)?;
+        decode(Some(row))
     }
 
-    async fn find(&self, id: u64) -> Result<Option<Content>, ContentAppError> {
-        let Some(row) = ContentRow::find(id).await.map_err(repo_err)? else {
-            return Ok(None);
-        };
-        let sections = match row.current_version_id {
-            Some(vid) => load_sections(vid).await?,
-            None => vec![],
-        };
-        mapper::to_content(row, sections).map(Some)
+    async fn version(&self, version_id: u64) -> Result<Vec<Section>, AppError> {
+        load_sections(version_id).await
     }
 
-    async fn update(&self, content: &Content) -> Result<(), ContentAppError> {
-        let id = content.id.ok_or(ContentAppError::NotFound)?;
-        let found = db::transaction(async |_tx| {
-            let Some(mut row) = ContentRow::find(id).await? else {
-                return Ok::<_, laravel::Error>(false);
-            };
-            let version_id = row.current_version_id;
-            update!(row {
-                title: content.title.as_str(),
-                mode: content.mode.map(|m| m.as_str().to_string()),
-                status: content.status.as_str(),
-                is_trial_only: content.is_trial_only,
-            })
+    async fn question_by_id(&self, id: u64) -> Result<Question, AppError> {
+        load_question(id).await
+    }
+
+    async fn replace_key(&self, id: u64, question: &Question) -> Result<(), AppError> {
+        let answer = question.numeric_answer;
+        db::query!("UPDATE questions SET numeric_answer = {answer} WHERE id = {id}")
+            .update()
             .await?;
-            if let Some(vid) = version_id {
-                ContentSectionRow::query()
-                    .filter(ContentSectionRow::version_id.eq(vid))
-                    .delete()
-                    .await?;
-                write_sections(vid, &content.sections).await?;
-            }
-            Ok(true)
-        })
-        .await
-        .map_err(repo_err)?;
+        replace_answers(id, question).await
+    }
+}
 
-        if found { Ok(()) } else { Err(ContentAppError::NotFound) }
+impl PgContentRepository {
+    pub async fn is_ready(&self, id: u64) -> Result<bool, AppError> {
+        Ok(
+            db::query!("SELECT EXISTS (SELECT 1 FROM contents WHERE id = {id} AND status = 'ready')")
+                .scalar::<bool>()
+                .await?
+                .unwrap_or(false),
+        )
     }
 
-    async fn list(&self) -> Result<Vec<ContentSummary>, ContentAppError> {
-        ContentRow::query()
-            .order_by(ContentRow::id.desc())
-            .get()
-            .await
-            .map_err(repo_err)?
-            .iter()
-            .map(mapper::to_summary)
-            .collect()
+    pub async fn ready_options(&self) -> Result<Value, AppError> {
+        let rows = db::query!(
+            "SELECT COALESCE(json_agg(json_build_object('value', id::text, 'label', code || ' ' || title)
+                ORDER BY id DESC), '[]') FROM contents WHERE status = 'ready'"
+        )
+        .scalar::<Value>()
+        .await?;
+        Ok(rows.unwrap_or_default())
     }
 }
