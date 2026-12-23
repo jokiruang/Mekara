@@ -221,8 +221,86 @@ async fn siswa_tidak_bisa_melihat_order_orang_lain(app: Application) {
         .acting_as(&buyer)
         .await
         .assert_ok();
-    app.get(format!("/orders/{id}").as_str())
-        .acting_as(&stranger)
+    // Halaman bayar mengganti seluruh datanya dengan jawaban ini, jadi isinya harus lengkap.
+    let polled = app
+        .get(format!("/api/orders/{id}").as_str())
+        .acting_as(&buyer)
         .await
-        .assert_status(404);
+        .json();
+    assert_eq!(polled["id"], id);
+    assert_eq!(polled["amount_idr"], 7000);
+    assert_eq!(polled["status"], "pending");
+    assert!(polled["qr_url"].is_string() && polled["expires_at"].is_string());
+    for path in [
+        format!("/orders/{id}"),
+        format!("/api/orders/{id}"),
+        format!("/api/orders/{id}/stream"),
+    ] {
+        app.get(path.as_str()).acting_as(&stranger).await.assert_status(404);
+    }
+}
+
+/// Cadangan kalau notifikasi tidak sampai: penjadwal bertanya ke Midtrans tanpa menunggu batas waktu bayar habis.
+#[laravel::test(app = with_midtrans)]
+async fn pembayaran_terbaca_walau_notifikasi_tidak_sampai(app: Application) {
+    let _http = client::fake()
+        .with("*/v2/charge", charged())
+        .with("*/status", json!({ "status_code": "404" }))
+        .prevent_stray_requests();
+    let buyer = student().await;
+    let product = product(7000, &[ready_content("latihan", &["pu"]).await]).await;
+    app.post("/api/checkout")
+        .json(json!({ "product_id": product }))
+        .header("Idempotency-Key", "kunci-idempoten-1")
+        .acting_as(&buyer)
+        .await
+        .assert_ok();
+    db::query!("UPDATE orders SET created_at = now() - interval '1 minute'")
+        .update()
+        .await
+        .unwrap();
+    let service = app::backend::billing::http::service();
+
+    // Belum dibayar dan belum lewat batas: pesanan tetap menunggu.
+    service.reconcile_all().await.unwrap();
+    app.assert_database_has("orders", json!({ "status": "pending" })).await;
+
+    let _http = client::fake()
+        .with("*/status", notification(&invoice().await, "settlement", "7000.00"))
+        .prevent_stray_requests();
+    service.reconcile_all().await.unwrap();
+    app.assert_database_has("orders", json!({ "status": "paid", "access_status": "granted" }))
+        .await;
+    assert_eq!(count("active").await, 1);
+}
+
+#[laravel::test(app = with_midtrans)]
+async fn halaman_bayar_langsung_tahu_saat_lunas(app: Application) {
+    let _http = client::fake().with("*/v2/charge", charged()).prevent_stray_requests();
+    let buyer = student().await;
+    let product = product(7000, &[ready_content("latihan", &["pu"]).await]).await;
+    let response = app
+        .post("/api/checkout")
+        .json(json!({ "product_id": product }))
+        .header("Idempotency-Key", "kunci-idempoten-1")
+        .acting_as(&buyer)
+        .await;
+    let path = format!("/api/orders/{}/stream", response.json()["id"]);
+    let invoice = invoice().await;
+
+    let started = std::time::Instant::now();
+    let pay = async {
+        laravel::task::sleep(300.milliseconds()).await;
+        app.post("/webhooks/midtrans")
+            .json(notification(&invoice, "settlement", "7000.00"))
+            .await
+            .assert_ok();
+    };
+    let (streamed, ()) = tokio::join!(async { app.get(path.as_str()).acting_as(&buyer).await }, pay);
+
+    // Lebih cepat dari jeda pengecekan 5 detik, jadi memang didorong oleh webhook.
+    assert!(started.elapsed().as_secs() < 4);
+    let events = streamed.text();
+    let (first, last) = (events.find("\"pending\"").unwrap(), events.find("\"paid\"").unwrap());
+    assert!(first < last && events.contains("\"granted\"") && events.contains("</stream>"));
 }

@@ -1,6 +1,7 @@
 use laravel::db;
 use serde_json::Value;
 
+use super::order_updates::announce;
 use crate::backend::billing::application::{
     Charge, NewOrder, NewRefund, Order, OrderFilter, OrderListItem, OrderRepository, OrderView, ProviderEvent, Refund,
 };
@@ -175,14 +176,14 @@ impl OrderRepository for PgOrderRepository {
         )
         .update()
         .await?;
-        Ok(())
+        announce(order_id).await
     }
 
     async fn set_access(&self, order_id: u64, status: &str) -> Result<(), AppError> {
         db::query!("UPDATE orders SET access_status = {status} WHERE id = {order_id}")
             .update()
             .await?;
-        Ok(())
+        announce(order_id).await
     }
 
     async fn log_event(&self, order_id: u64, event: &ProviderEvent, outcome: &str) -> Result<(), AppError> {
@@ -244,10 +245,11 @@ impl OrderRepository for PgOrderRepository {
     async fn unsettled(&self) -> Result<Vec<u64>, AppError> {
         Ok(db::query!(
             "SELECT id FROM orders o
-             WHERE (o.status = 'pending' AND o.expires_at <= now()) OR o.access_status = 'processing'
+             WHERE (o.status = 'pending' AND o.created_at < now() - interval '30 seconds')
+                OR o.access_status = 'processing'
                 OR EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status = 'pending'
                     AND r.created_at < now() - interval '2 minutes')
-             ORDER BY o.id LIMIT 50"
+             ORDER BY (o.status = 'pending' AND o.expires_at > now()), o.id LIMIT 50"
         )
         .select_as::<u64>()
         .await?)

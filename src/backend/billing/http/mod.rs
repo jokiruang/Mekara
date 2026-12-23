@@ -1,19 +1,24 @@
 use laravel::auth::{Auth, Authenticated};
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
+use laravel::http::sse::EventStream;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::task;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::sync::broadcast::Receiver;
 
 use crate::backend::access::infrastructure::PgAccessRepository;
 use crate::backend::accounts::http::Operator;
 use crate::backend::accounts::infrastructure::models::User;
-use crate::backend::billing::application::{BillingService, NewRefund, OrderFilter, OrderRepository};
-use crate::backend::billing::infrastructure::{MidtransGateway, PgOrderRepository, verify_notification};
+use crate::backend::billing::application::{BillingService, NewRefund, OrderFilter, OrderRepository, OrderView};
+use crate::backend::billing::infrastructure::{MidtransGateway, PgOrderRepository, order_updates, verify_notification};
 use crate::backend::catalog::application::ProductRepository;
 use crate::backend::catalog::infrastructure::PgProductRepository;
 use crate::shared::http::{ApiResult, body, or_abort, respond};
 use crate::shared::{AppError, PER_PAGE};
+
+const PROVIDER_CHECK_SECONDS: i64 = 5;
 
 type Billing = BillingService<'static, PgOrderRepository, MidtransGateway, PgAccessRepository, PgProductRepository>;
 
@@ -44,6 +49,9 @@ pub fn student_routes(route: &mut Router) {
     route
         .get("/api/orders/{id}", status)
         .middleware(Throttle::per_minute(60).bucket("order-status"));
+    route
+        .get("/api/orders/{id}/stream", stream)
+        .middleware(Throttle::per_minute(30).bucket("order-stream"));
 }
 
 /// Tanpa sesi dan CSRF: pengirimnya Midtrans dan dibuktikan lewat signature.
@@ -201,12 +209,46 @@ async fn show(Params(id): Params<u64>, Authenticated(user): Authenticated<User>)
     Ok(inertia::render("Orders/Show", props! { order }))
 }
 
-/// Dipanggil halaman bayar secara berkala. Hanya membaca database; status datang dari webhook dan penjadwal.
-async fn status(Params(id): Params<u64>, Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Value>> {
-    let order = or_abort(PgOrderRepository.view(id, user.id).await)?;
-    Ok(Json(
-        json!({ "status": order.status, "access_status": order.access_status }),
-    ))
+/// Tombol Cek Status: cadangan kalau stream terputus.
+async fn status(Params(id): Params<u64>, Authenticated(user): Authenticated<User>) -> laravel::Result<Json<OrderView>> {
+    Ok(Json(or_abort(PgOrderRepository.view(id, user.id).await)?))
+}
+
+/// Mendorong perubahan order ke halaman bayar sampai statusnya final. Webhook membangunkan stream ini seketika;
+/// selain itu Midtrans ditanya berkala, supaya pembayaran tetap terbaca kalau notifikasinya tidak sampai.
+async fn stream(
+    Params(id): Params<u64>,
+    Authenticated(user): Authenticated<User>,
+) -> laravel::Result<impl IntoResponse> {
+    let user_id = user.id;
+    // Berlangganan sebelum membaca, supaya perubahan di antaranya tidak terlewat.
+    let mut updates = order_updates::subscribe();
+    let mut order = or_abort(PgOrderRepository.view(id, user_id).await)?;
+    let events = EventStream::channel(async move |sender| {
+        loop {
+            let done = order.status != "pending" && order.access_status != "processing";
+            sender.send(Json(order)).await?;
+            if done {
+                return Ok(());
+            }
+            tokio::select! {
+                () = changed(&mut updates, id) => {}
+                () = task::sleep(PROVIDER_CHECK_SECONDS.seconds()) => {
+                    if let Err(error) = service().reconcile(id).await {
+                        tracing::warn!(%error, order_id = id, "status pembayaran belum bisa dicek");
+                    }
+                }
+            }
+            order = or_abort(PgOrderRepository.view(id, user_id).await)?;
+        }
+    });
+    // Tanpa ini nginx menahan event sampai buffer-nya penuh.
+    Ok(events.with_header("X-Accel-Buffering", "no"))
+}
+
+async fn changed(updates: &mut Receiver<u64>, id: u64) {
+    // `Lagged` dianggap berubah: lebih baik membaca ulang daripada melewatkan pembayaran.
+    while updates.recv().await.is_ok_and(|changed| changed != id) {}
 }
 
 async fn webhook(request: Request) -> laravel::Result<Json<Value>> {

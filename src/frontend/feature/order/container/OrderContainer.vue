@@ -9,9 +9,11 @@ import type { StudentOrder } from '@/repository/store/dto';
 import CenteredMessage from '@/shared/component/CenteredMessage.vue';
 import OrderReceipt from '../component/OrderReceipt.vue';
 import PaymentPending from '../component/PaymentPending.vue';
+import { useOrderStream } from '../util/use-order-stream';
 
 const props = defineProps<{ order: StudentOrder }>();
 const order = ref(props.order);
+useOrderStream(order);
 const chat = useWhatsapp(`Halo Minka, aku butuh bantuan untuk transaksi ${props.order.invoice}.`);
 const paid = computed(() => !['pending', 'expired', 'failed'].includes(order.value.status));
 const processing = computed(() => paid.value && order.value.access_status === 'processing');

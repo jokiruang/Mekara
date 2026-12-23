@@ -10,15 +10,12 @@ const now = ref(Date.now());
 const left = computed(() => Math.max(0, Math.floor((Date.parse(props.order.expires_at) - now.value) / 1000)));
 const clock = computed(() => `${Math.floor(left.value / 60)}:${String(left.value % 60).padStart(2, '0')}`);
 let ticker = 0;
-let poller = 0;
 
 onMounted(() => {
     ticker = window.setInterval(() => (now.value = Date.now()), 1000);
-    poller = window.setInterval(() => document.visibilityState === 'visible' && emit('check'), 4000);
 });
 onBeforeUnmount(() => {
     window.clearInterval(ticker);
-    window.clearInterval(poller);
 });
 </script>
 
