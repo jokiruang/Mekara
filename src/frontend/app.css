@@ -1,12 +1,9 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 @import '@fontsource-variable/inter/wght.css';
 @import '@fontsource-variable/outfit/wght.css';
 
-@source '../js';
-
-@source not '../../src';
-@source not '../../storage';
-@source not '../../target';
+@source '.';
+@source '../../resources/views';
 
 @theme {
     --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;

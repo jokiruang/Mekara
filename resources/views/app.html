@@ -6,7 +6,7 @@
         <meta name="theme-color" content="#0150fe">
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
-        {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
+        {{ vite("src/frontend/app.ts", "src/frontend/pages/" ~ page.component ~ ".vue") }}
         {{ inertia_head }}
     </head>
     <body class="antialiased">

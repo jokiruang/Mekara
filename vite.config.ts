@@ -17,7 +17,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     },
     plugins: lazyPlugins(() => [
         laravel({
-            input: 'resources/js/app.ts',
+            input: 'src/frontend/app.ts',
             refresh: ['resources/views/**'],
             detectTls: false,
         }),
@@ -25,6 +25,7 @@ export default defineConfig(({ isSsrBuild }) => ({
         vue({ template: { transformAssetUrls: { base: null, includeAbsolute: false } } }),
         tailwindcss(),
     ]),
+    resolve: { alias: { '@': '/src/frontend' } },
     ssr: isSsrBuild ? { noExternal: true } : undefined,
     server: {
         host: 'localhost',

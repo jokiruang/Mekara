@@ -12,8 +12,8 @@
         "forceConsistentCasingInFileNames": true,
         "types": ["vite/client", "node"],
         "paths": {
-            "@/*": ["./resources/js/*"]
+            "@/*": ["./src/frontend/*"]
         }
     },
-    "include": ["resources/js/**/*.ts", "resources/js/**/*.vue", "vite.config.ts"]
+    "include": ["src/frontend/**/*.ts", "src/frontend/**/*.vue", "vite.config.ts"]
 }

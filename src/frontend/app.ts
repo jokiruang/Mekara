@@ -1,4 +1,4 @@
-import '../css/app.css';
+import './app.css';
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import { setupMotion } from './lib/motion';
 
