@@ -6,7 +6,7 @@ Midtrans. Checkout menampilkan "Pembayaran belum aktif" sampai langkah 1 dan 2 s
 
 1. Login ke dashboard Midtrans, pilih mode Sandbox, buka Settings > Access Keys, lalu salin Server Key.
 2. Isi di `.env`: `MIDTRANS_SERVER_KEY=...` dan `MIDTRANS_PRODUCTION=false`. Restart server.
-3. Buka Settings > Configuration, isi Payment Notification URL dengan `https://<domain>/webhooks/midtrans`. Alamat `localhost` tidak bisa dipakai. Saat uji lokal, status tetap diperbarui karena scheduler menanyakan Midtrans setiap menit.
+3. Buka Settings > Configuration, isi Payment Notification URL dengan `https://<domain>/webhooks/midtrans`. Alamat `localhost` tidak bisa dipakai. Saat uji lokal, status tetap diperbarui: selama halaman bayar terbuka server menanyakan Midtrans tiap 5 detik, dan scheduler mengejar sisanya tiap menit.
 4. Untuk production, ajukan aktivasi QRIS dan Core API. Tanyakan juga ke support Midtrans soal aktivasi refund QRIS, karena refund lewat API harus diaktifkan oleh mereka. Selama belum aktif, pakai refund manual dengan nomor referensi.
 5. Ganti ke Server Key production dan `MIDTRANS_PRODUCTION=true` hanya saat go live. Jangan campur key sandbox dengan mode production.
 
@@ -51,7 +51,8 @@ Catat langkah, akun, waktu, dan tangkapan layar untuk setiap bug. Yang bertanda 
 ### Bank soal
 - [ ] Buat satu tryout dengan 4 tipe soal, rumus `$\frac{1}{2}$`, tabel, dan gambar. Bandingkan Preview dengan yang diketik.
 - [ ] Coba tandai Siap saat ada soal tanpa kunci, durasi 0, atau tanpa pembahasan. Semua harus ditolak.
-- [ ] Import XLSX: file benar, file dengan baris salah, file bukan XLSX, file kosong.
+- [ ] Import XLSX dan CSV: file benar, baris salah, file jenis lain, file kosong, dan stimulus berisi paragraf atau tabel.
+- [ ] Tambah tabel stimulus dari CSV di form soal, lalu cek tampilannya di Preview.
 - [ ] Edit konten yang sudah dikerjakan siswa. Hasil lama tidak boleh berubah.
 - [ ] Hapus banyak sekaligus dengan campuran draft dan konten terpakai. Ringkasannya harus tepat.
 - [ ] Coba masukkan satu tryout ke dua produk.
@@ -110,6 +111,39 @@ DB_MAX_CONNECTIONS=20
 - Backup database, jalankan `./mekara migrate --force`, lalu nyalakan server.
 - Scheduler wajib jalan: cron `* * * * * cd /path && ./mekara schedule:run`. Tanpa ini ujian yang ditinggal tidak tertutup dan pembayaran yang notifikasinya hilang tidak terkejar.
 - Queue worker belum diperlukan, karena belum ada job antrean.
+
+### Uji coba gratis: Render, Neon, dan R2
+
+Cukup untuk dicoba tim, belum untuk jualan: website tidur setelah 15 menit tanpa pengunjung, dan penjadwal ikut tidur.
+
+1. Buat project Neon di Singapura. Pakai connection string **langsung** (bukan pooled), dengan `sslmode=require`.
+2. Dari laptop, siapkan databasenya. Perintah ini mengubah database Neon, jadi cek dulu alamatnya:
+
+   ```bash
+   DATABASE_URL='<neon>' laravel migrate --force
+   ```
+
+3. Di Render, buat Web Service dari repo ini: runtime **Docker**, region Singapore, paket Free, Health Check Path `/up`. Isi environment:
+
+   | Nama | Isi |
+   |-|-|
+   | `APP_NAME` | `Mekara SNBT` |
+   | `APP_KEY` | kunci baru dari `laravel key:generate --show`, jangan pakai kunci laptop |
+   | `APP_URL` | `https://<nama>.onrender.com` |
+   | `DATABASE_URL` | connection string Neon |
+   | `DB_MAX_CONNECTIONS` | `5` |
+   | `TRUSTED_PROXIES` | `*` |
+   | `FILESYSTEM_DISK` | `s3` |
+   | `AWS_*` | sama dengan `.env` lokal, sebaiknya bucket terpisah |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | dari Google Cloud Console |
+   | `MIDTRANS_SERVER_KEY`, `MIDTRANS_PRODUCTION` | key Sandbox, `false` |
+   | `WHATSAPP_NUMBER` | `6285713653038` |
+
+4. Tambahkan `https://<nama>.onrender.com/auth/google/callback` di Google Cloud Console, dan `https://<nama>.onrender.com/webhooks/midtrans` di Midtrans.
+5. Login sekali dengan akun calon Superadmin, lalu jalankan `accounts:make-superadmin` dari laptop dengan `DATABASE_URL` Neon.
+6. Kalau versi baru membawa migrasi, jalankan langkah 2 lagi. Container sengaja tidak menjalankan migrasi sendiri.
+
+Jangan pasang layanan yang memanggil website terus-menerus supaya tidak tidur: penjadwal akan membuat Neon aktif sepanjang hari dan jatah gratisnya habis sebelum akhir bulan.
 
 ## 5. Load test
 
