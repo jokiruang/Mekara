@@ -1,0 +1,28 @@
+# Satu-satunya pintu masuk website. Server tidak membuka port 80 atau 443.
+name: mekara-tunnel
+
+services:
+    cloudflared:
+        image: cloudflare/cloudflared:2026.12.2
+        restart: unless-stopped
+        command: tunnel --no-autoupdate run
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true']
+        mem_limit: 128m
+        environment:
+            TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+        networks: [staging, production]
+        logging:
+            driver: json-file
+            options:
+                max-size: 10m
+                max-file: '3'
+
+networks:
+    staging:
+        name: mekara-staging-edge
+        external: true
+    production:
+        name: mekara-production-edge
+        external: true

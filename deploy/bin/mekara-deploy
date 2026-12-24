@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Dipanggil GitHub Actions lewat kunci SSH yang hanya boleh menjalankan script ini.
+# Manual (kembali ke versi lama): mekara-deploy <staging|production> <commit 40 huruf> </dev/null
+set -euo pipefail
+umask 077
+
+environment="${1-}"
+case "$environment" in
+    staging | production) ;;
+    *) echo "Lingkungan tidak dikenal." >&2; exit 2 ;;
+esac
+
+# Lewat SSH, versi datang dari perintah yang dikirim. Lewat terminal, dari argumen kedua.
+if [[ -v SSH_ORIGINAL_COMMAND ]]; then tag="$SSH_ORIGINAL_COMMAND"; else tag="${2-}"; fi
+[[ "$tag" =~ ^[0-9a-f]{40}$ ]] || { echo "Versi harus berupa commit SHA 40 huruf." >&2; exit 2; }
+
+cd "/srv/mekara/$environment"
+exec 9>.lock
+flock -n 9 || { echo "Deploy lain masih berjalan." >&2; exit 1; }
+
+compose() { docker compose --env-file .env --env-file "$1" "${@:2}"; }
+
+previous=''
+[[ -s .release ]] && previous=$(<.release)
+printf 'IMAGE_TAG=%s\n' "$tag" >.release.next
+trap 'rm -f .release.next' EXIT
+
+# Token GitHub datang lewat stdin, hanya berlaku selama job berjalan, dan tidak disimpan.
+IFS= read -r -t 10 token || true
+if [[ -n "${token-}" ]]; then
+    DOCKER_CONFIG=$(mktemp -d)
+    export DOCKER_CONFIG
+    trap 'rm -rf .release.next "$DOCKER_CONFIG"' EXIT
+    docker login ghcr.io --username x-access-token --password-stdin <<<"$token" >/dev/null 2>&1
+    unset token
+    compose .release.next pull --quiet app
+fi
+
+compose .release.next up --detach --wait --wait-timeout 90 postgres
+
+if [[ "$environment" == production && -n "$previous" ]]; then
+    echo "Backup sebelum migrasi"
+    /srv/mekara/bin/mekara-backup lokal
+fi
+
+echo "Migrasi database"
+compose .release.next run --rm --no-deps -T app ./mekara migrate --force </dev/null
+
+echo "Menyalakan $tag"
+if compose .release.next up --detach --wait --wait-timeout 90 app; then
+    mv .release.next .release
+    docker image prune --all --force --filter until=336h >/dev/null
+    echo "Selesai: $environment memakai $tag"
+    exit 0
+fi
+
+compose .release.next logs --tail 40 app >&2
+if [[ -n "$previous" ]]; then
+    echo "Versi baru gagal menyala. Kembali ke ${previous#IMAGE_TAG=}" >&2
+    compose .release up --detach --wait --wait-timeout 90 app
+fi
+exit 1

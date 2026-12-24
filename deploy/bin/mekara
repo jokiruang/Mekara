@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Jalan pintas docker compose. Contoh: mekara production logs -f app
+set -euo pipefail
+
+case "${1-}" in
+    staging | production) cd "/srv/mekara/$1" ;;
+    *) echo "Pakai: mekara <staging|production> <perintah compose>" >&2; exit 2 ;;
+esac
+shift
+
+exec docker compose --env-file .env --env-file .release "$@"

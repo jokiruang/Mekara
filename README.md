@@ -199,7 +199,8 @@ laravel schedule:work    # di terminal terpisah
 ```
 
 - Pengecekan sebelum commit: `cargo test`, `cargo clippy --all-targets`, `npm run check`, dan `npm run types:check`.
-- Server demo, daftar uji lengkap, cara deploy, dan load test: [docs/uji-dan-deploy.md](docs/uji-dan-deploy.md).
+- Server demo, daftar uji lengkap, dan load test: [docs/uji-dan-deploy.md](docs/uji-dan-deploy.md).
+- Cara deploy ke server staging dan production: [docs/deploy.md](docs/deploy.md).
 - Backend ada di `src/backend/`, frontend di `src/frontend/`. Penjelasan tiap folder dan aturan penulisan kode: [AGENTS.md](AGENTS.md).
 
 ---
