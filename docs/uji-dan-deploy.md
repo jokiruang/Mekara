@@ -91,59 +91,7 @@ Catat langkah, akun, waktu, dan tangkapan layar untuk setiap bug. Yang bertanda 
 
 ## 4. Deploy
 
-Yang aku butuhkan darimu: penyedia dan spesifikasi server (CPU, RAM, disk, OS), domain dan siapa pengelola DNS-nya, letak PostgreSQL dan jadwal backup-nya, serta apakah memakai Cloudflare.
-
-`.env` production, selain kredensial Google, R2, dan Midtrans:
-
-```ini
-APP_ENV=production
-APP_DEBUG=false
-APP_KEY=            # buat baru di server: ./mekara key:generate --show
-APP_URL=https://<domain>
-FILESYSTEM_DISK=s3
-TRUSTED_PROXIES=127.0.0.1
-DB_MAX_CONNECTIONS=20
-```
-
-- `TRUSTED_PROXIES` harus memuat semua proxy. Kalau memakai Cloudflare, tambahkan juga rentang IP Cloudflare. Kalau kosong, semua pengunjung dianggap satu IP dan batas login terpakai bersama.
-- Tambahkan `https://<domain>/auth/google/callback` di Google Cloud Console.
-- Taruh `public/`, `resources/views/`, dan `storage/` di sebelah binary. Jangan bawa `public/hot`.
-- Backup database, jalankan `./mekara migrate --force`, lalu nyalakan server.
-- Scheduler wajib jalan: cron `* * * * * cd /path && ./mekara schedule:run`. Tanpa ini ujian yang ditinggal tidak tertutup dan pembayaran yang notifikasinya hilang tidak terkejar.
-- Queue worker belum diperlukan, karena belum ada job antrean.
-
-### Uji coba gratis: Render, Neon, dan R2
-
-Cukup untuk dicoba tim, belum untuk jualan: website tidur setelah 15 menit tanpa pengunjung, dan penjadwal ikut tidur.
-
-1. Buat project Neon di Singapura. Pakai connection string **langsung** (bukan pooled), dengan `sslmode=require`.
-2. Dari laptop, siapkan databasenya. Perintah ini mengubah database Neon, jadi cek dulu alamatnya:
-
-   ```bash
-   DATABASE_URL='<neon>' laravel migrate --force
-   ```
-
-3. Di Render, buat Web Service dari repo ini: runtime **Docker**, region Singapore, paket Free, Health Check Path `/up`. Isi environment:
-
-   | Nama | Isi |
-   |-|-|
-   | `APP_NAME` | `Mekara SNBT` |
-   | `APP_KEY` | kunci baru dari `laravel key:generate --show`, jangan pakai kunci laptop |
-   | `APP_URL` | `https://<nama>.onrender.com` |
-   | `DATABASE_URL` | connection string Neon |
-   | `DB_MAX_CONNECTIONS` | `5` |
-   | `TRUSTED_PROXIES` | `*` |
-   | `FILESYSTEM_DISK` | `s3` |
-   | `AWS_*` | sama dengan `.env` lokal, sebaiknya bucket terpisah |
-   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | dari Google Cloud Console |
-   | `MIDTRANS_SERVER_KEY`, `MIDTRANS_PRODUCTION` | key Sandbox, `false` |
-   | `WHATSAPP_NUMBER` | `6285713653038` |
-
-4. Tambahkan `https://<nama>.onrender.com/auth/google/callback` di Google Cloud Console, dan `https://<nama>.onrender.com/webhooks/midtrans` di Midtrans.
-5. Login sekali dengan akun calon Superadmin, lalu jalankan `accounts:make-superadmin` dari laptop dengan `DATABASE_URL` Neon.
-6. Kalau versi baru membawa migrasi, jalankan langkah 2 lagi. Container sengaja tidak menjalankan migrasi sendiri.
-
-Jangan pasang layanan yang memanggil website terus-menerus supaya tidak tidur: penjadwal akan membuat Neon aktif sepanjang hari dan jatah gratisnya habis sebelum akhir bulan.
+Panduan lengkap dari server kosong sampai online: [deploy.md](deploy.md).
 
 ## 5. Load test
 
