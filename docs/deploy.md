@@ -253,7 +253,7 @@ Isi juga `/srv/mekara/production/backup.env`: `BACKUP_BUCKET=mekara-backup`, tok
    ```bash
    sudo -u deploy nano /srv/mekara/tunnel/.env
    # isi: TUNNEL_TOKEN=eyJ...
-   cd /srv/mekara/tunnel && sudo -u deploy docker compose up -d
+   sudo -u deploy sh -c 'cd /srv/mekara/tunnel && docker compose up -d'
    ```
 
 4. Setelah status tunnel **Healthy**, buka **Routes > Add route > Published application** dan tambahkan dua alamat:
@@ -364,12 +364,31 @@ Kalau repo nanti dibuat private, environment secrets dan required reviewers butu
 
 ### Backup otomatis
 
+Isi dulu `/srv/mekara/production/backup.env` (langkah 6). Di **laptop**, dari folder project:
+
 ```bash
-sudo -u deploy /srv/mekara/bin/mekara-backup
-echo '30 2 * * * deploy /srv/mekara/bin/mekara-backup >> /srv/mekara/production/backup.log 2>&1' | sudo tee /etc/cron.d/mekara-backup
+scp -i ~/.ssh/mekara_admin deploy/bin/mekara-backup deploy/systemd/mekara-backup.* <user-server>@<ip-server>:/tmp/
 ```
 
-Perintah pertama harus menghasilkan file di bucket `mekara-backup`. Setelah itu backup berjalan tiap pukul 02.30: 7 hari terakhir ada di server, 30 hari ada di R2.
+Di **server**:
+
+```bash
+sudo install -o root -g root -m 755 /tmp/mekara-backup /srv/mekara/bin/
+sudo install -o root -g root -m 644 /tmp/mekara-backup.service /tmp/mekara-backup.timer /etc/systemd/system/
+rm /tmp/mekara-backup /tmp/mekara-backup.service /tmp/mekara-backup.timer
+sudo rm -f /etc/cron.d/mekara-backup
+sudo systemctl daemon-reload
+sudo systemctl enable --now mekara-backup.timer
+```
+
+Coba sekarang, lalu pastikan filenya muncul di bucket `mekara-backup`:
+
+```bash
+sudo systemctl start mekara-backup.service
+sudo journalctl -u mekara-backup.service -n 20 --no-pager
+```
+
+Backup berjalan tiap pukul 02.30 dan sebelum setiap deploy production. Server menyimpan 7 hari terakhir, R2 menyimpan 30 hari. Cek sebulan sekali bahwa file terbaru memang ada di R2.
 
 ## 11. Kerja sehari-hari
 
@@ -390,6 +409,8 @@ Perintah di server. Singkat dulu dengan `alias mekara='sudo -u deploy /srv/mekar
 | Setelah mengubah `.env` | `mekara production up -d app` |
 | Restart | `mekara production restart app` |
 | Pemakaian memori | `sudo docker stats --no-stream` |
+| Jadwal backup | `systemctl list-timers mekara-backup.timer` |
+| Hasil backup terakhir | `sudo journalctl -u mekara-backup.service -n 20 --no-pager` |
 | Masuk database | `mekara production exec postgres psql -U mekara mekara` |
 
 Jangan jalankan `down -v`. Perintah itu **menghapus database**.
@@ -422,7 +443,7 @@ mekara production up -d app
 
 | Gejala | Periksa |
 |-|-|
-| Error 1033 | Tunnel mati: `cd /srv/mekara/tunnel && sudo -u deploy docker compose logs --tail 50` |
+| Error 1033 | Tunnel mati: `sudo -u deploy sh -c 'cd /srv/mekara/tunnel && docker compose logs --tail 50'` |
 | Error 502 | Aplikasi mati atau Service URL salah: `mekara staging ps` |
 | `400 Bad Request` | `APP_URL` tidak sama dengan alamat yang dibuka |
 | `required variable ... is missing` | Nilai itu masih kosong di `.env` |
