@@ -1,0 +1,84 @@
+name: CD
+
+# staging -> dev.mekarasnbt.my.id, main -> mekarasnbt.my.id
+on:
+    push:
+        branches: [staging, main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: cd-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    ci:
+        uses: ./.github/workflows/ci.yml
+
+    image:
+        name: Image
+        needs: ci
+        # Baru aktif setelah server siap dan variable DEPLOY_ENABLED diisi "true".
+        if: vars.DEPLOY_ENABLED == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        permissions:
+            contents: read
+            packages: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+            - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Image name
+              id: name
+              run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+            - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  push: true
+                  tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+                  labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
+
+    deploy:
+        name: Deploy
+        needs: image
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            packages: read
+        environment:
+            name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+            url: ${{ vars.APP_URL }}
+        steps:
+            - name: Deploy over SSH
+              env:
+                  SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+                  SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+                  SSH_HOST: ${{ secrets.SSH_HOST }}
+                  SSH_USER: ${{ secrets.SSH_USER }}
+                  REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ github.sha }}
+              run: |
+                  umask 077
+                  trap 'rm -f key known_hosts' EXIT
+                  printf '%s\n' "$SSH_PRIVATE_KEY" > key
+                  printf '%s\n' "$SSH_KNOWN_HOSTS" > known_hosts
+                  printf '%s\n' "$REGISTRY_TOKEN" | ssh -i key \
+                      -o IdentitiesOnly=yes \
+                      -o StrictHostKeyChecking=yes \
+                      -o UserKnownHostsFile=known_hosts \
+                      -o ServerAliveInterval=30 \
+                      "$SSH_USER@$SSH_HOST" "$VERSION"
