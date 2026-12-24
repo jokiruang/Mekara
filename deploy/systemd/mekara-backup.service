@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup database Mekara ke R2
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+ExecStart=/srv/mekara/bin/mekara-backup
+TimeoutStartSec=30min
