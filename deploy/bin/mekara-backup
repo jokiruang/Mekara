@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Backup database production. "mekara-backup" juga mengirim ke R2, "mekara-backup lokal" hanya menyimpan di server.
+set -euo pipefail
+umask 077
+
+cd /srv/mekara/production
+mkdir -p backups
+name="mekara-$(date +%Y%m%d-%H%M%S).dump"
+
+docker compose --env-file .env --env-file .release exec -T postgres \
+    sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' </dev/null >"backups/$name.part"
+mv "backups/$name.part" "backups/$name"
+find backups -type f -mtime +7 -delete
+
+if [[ "${1-}" != lokal ]]; then
+    docker run --rm --env-file backup.env --volume "$PWD/backups:/backups:ro" rclone/rclone:1.76.1 \
+        copyto "/backups/$name" "r2:$(sed -n 's/^BACKUP_BUCKET=//p' backup.env)/$name" --s3-no-check-bucket
+fi
+echo "Backup selesai: $name"

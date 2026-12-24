@@ -1,0 +1,95 @@
+# Dipakai staging dan production. Semua nilai datang dari .env di folder masing-masing server.
+# Tanda ":?" berarti wajib: kalau kosong, compose berhenti dan tidak memakai nilai cadangan.
+name: ${COMPOSE_PROJECT_NAME:?}
+
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: 10m
+        max-file: '3'
+
+services:
+    app:
+        image: ${IMAGE:?}:${IMAGE_TAG:?}
+        restart: unless-stopped
+        init: true
+        read_only: true
+        user: '10001'
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true']
+        pids_limit: 200
+        mem_limit: ${APP_MEMORY:?}
+        tmpfs:
+            - /tmp:size=128m
+            - /app/storage:uid=10001,size=64m
+        environment:
+            APP_NAME: ${APP_NAME:?}
+            APP_KEY: ${APP_KEY:?}
+            APP_URL: ${APP_URL:?}
+            LOG_CHANNEL: stderr
+            LOG_LEVEL: ${LOG_LEVEL:?}
+            DB_CONNECTION: postgres
+            DATABASE_URL: postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
+            DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:?}
+            SESSION_DRIVER: database
+            SESSION_LIFETIME: ${SESSION_LIFETIME:?}
+            CACHE_STORE: database
+            QUEUE_CONNECTION: database
+            TRUSTED_PROXIES: ${TRUSTED_PROXIES:?}
+            FILESYSTEM_DISK: s3
+            AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?}
+            AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?}
+            AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:?}
+            AWS_BUCKET: ${AWS_BUCKET:?}
+            AWS_ENDPOINT: ${AWS_ENDPOINT:?}
+            AWS_USE_PATH_STYLE_ENDPOINT: ${AWS_USE_PATH_STYLE_ENDPOINT:?}
+            GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+            GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+            # Boleh kosong selama akun Midtrans belum disetujui: halaman bayar menampilkan "Pembayaran belum aktif".
+            MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY?}
+            MIDTRANS_PRODUCTION: ${MIDTRANS_PRODUCTION:?}
+            WHATSAPP_NUMBER: ${WHATSAPP_NUMBER:?}
+        depends_on:
+            postgres:
+                condition: service_healthy
+        networks:
+            database:
+            edge:
+                aliases: ['${COMPOSE_PROJECT_NAME:?}']
+        logging: *logging
+
+    postgres:
+        image: postgres:18.7-alpine
+        restart: unless-stopped
+        cap_drop: [ALL]
+        cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+        security_opt: ['no-new-privileges:true']
+        pids_limit: 200
+        mem_limit: ${DB_MEMORY:?}
+        shm_size: 128m
+        command: ['postgres', '-c', 'shared_buffers=${DB_SHARED_BUFFERS:?}', '-c', 'max_connections=50']
+        environment:
+            POSTGRES_USER: ${POSTGRES_USER:?}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+            POSTGRES_DB: ${POSTGRES_DB:?}
+        volumes:
+            - postgres:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -q -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+            interval: 10s
+            timeout: 5s
+            retries: 6
+            start_period: 30s
+        networks: [database]
+        logging: *logging
+
+volumes:
+    postgres:
+
+networks:
+    # Database tidak punya jalan ke internet dan tidak terlihat dari luar.
+    database:
+        internal: true
+    edge:
+        name: ${COMPOSE_PROJECT_NAME:?}-edge
+        external: true

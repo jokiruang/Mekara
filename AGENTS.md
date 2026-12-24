@@ -19,6 +19,7 @@ Backend and frontend both live in `src/`.
     - `repository/` — API calls and their types. `shared/`, `layout/`, `components/ui/`, `hooks/`, `lib/` — reusable pieces.
 - `resources/views/app.html` — Root HTML template. The framework only reads views from here.
 - `database/migrations/` — Database migrations.
+- `deploy/` — Compose files and server scripts for staging and production. Read `docs/deploy.md` before changing them.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
 The skills below describe the framework's default folders (`src/http/handlers/`, `src/models/`, `resources/js/`, React). Follow this layout instead.
