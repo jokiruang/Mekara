@@ -6,14 +6,23 @@ umask 077
 cd /srv/mekara/production
 mkdir -p backups
 name="mekara-$(date +%Y%m%d-%H%M%S).dump"
+trap 'rm -f "backups/$name.part"' EXIT
 
-docker compose --env-file .env --env-file .release exec -T postgres \
-    sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' </dev/null >"backups/$name.part"
+postgres() { docker compose --env-file .env --env-file .release exec -T postgres sh -c "$1"; }
+
+postgres 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' </dev/null >"backups/$name.part"
+# File yang terpotong atau tidak memuat tabel users tidak boleh dianggap backup.
+contents=$(postgres 'pg_restore --list' <"backups/$name.part")
+grep -q 'TABLE DATA public users ' <<<"$contents" || { echo "Backup rusak, dibatalkan." >&2; exit 1; }
 mv "backups/$name.part" "backups/$name"
-find backups -type f -mtime +7 -delete
 
 if [[ "${1-}" != lokal ]]; then
+    bucket=$(sed -n 's/^BACKUP_BUCKET=//p' backup.env)
+    [[ -n "$bucket" ]] || { echo "BACKUP_BUCKET di backup.env masih kosong." >&2; exit 1; }
     docker run --rm --env-file backup.env --volume "$PWD/backups:/backups:ro" rclone/rclone:1.76.1 \
-        copyto "/backups/$name" "r2:$(sed -n 's/^BACKUP_BUCKET=//p' backup.env)/$name" --s3-no-check-bucket
+        copyto "/backups/$name" "r2:$bucket/$name" --s3-no-check-bucket
 fi
-echo "Backup selesai: $name"
+
+# Backup lama baru dihapus setelah yang baru berhasil.
+find backups -type f -name '*.dump' -mtime +7 -delete
+echo "Backup selesai: $name ($(du -h "backups/$name" | cut -f1))"

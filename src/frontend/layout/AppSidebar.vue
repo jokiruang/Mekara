@@ -36,8 +36,8 @@ function onScroll() {
 <template>
     <div
         ref="scroller"
-        class="flex h-full flex-col gap-5 overflow-x-hidden overflow-y-auto px-4 py-6 [scrollbar-width:thin] lg:py-8"
-        :class="{ '[scrollbar-width:none]!': collapsed }"
+        class="flex h-full flex-col gap-5 overflow-x-hidden overflow-y-auto px-4 py-6 scrollbar-thin lg:py-8"
+        :class="{ 'scrollbar-none!': collapsed }"
         @scroll.passive="onScroll"
     >
         <div class="flex items-center gap-2">
@@ -117,7 +117,7 @@ function onScroll() {
                 <span
                     v-if="tip && collapsed"
                     role="tooltip"
-                    class="pointer-events-none fixed left-[84px] z-40 -translate-y-1/2 rounded-md bg-gray-800 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-white"
+                    class="pointer-events-none fixed left-21 z-40 -translate-y-1/2 rounded-md bg-gray-800 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-white"
                     :style="{ top: tip.top }"
                     >{{ tip.label }}</span
                 >

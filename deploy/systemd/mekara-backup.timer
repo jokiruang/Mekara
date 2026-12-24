@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup database Mekara setiap malam
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# Kalau server mati pada jam itu, backup dijalankan begitu server menyala.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
