@@ -104,6 +104,20 @@ impl MemberRepository for PgMemberRepository {
         Ok(())
     }
 
+    async fn demote(&self, member: &Member) -> Result<(), AppError> {
+        let (id, email) = (member.id, &member.email);
+        db::query!("UPDATE users SET role = 'user', updated_at = now() WHERE id = {id}")
+            .update()
+            .await?;
+        db::query!(
+            "UPDATE admin_invitations SET revoked_at = now()
+             WHERE email = {email} AND accepted_at IS NULL AND revoked_at IS NULL"
+        )
+        .update()
+        .await?;
+        Ok(())
+    }
+
     async fn has_history(&self, id: u64) -> Result<bool, AppError> {
         let found = db::query!(
             "SELECT EXISTS (SELECT 1 FROM orders WHERE user_id = {id})

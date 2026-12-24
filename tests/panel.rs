@@ -242,3 +242,36 @@ async fn siswa_baru_wajib_onboarding(app: Application) {
     app.assert_database_has("users", json!({ "id": user.id, "referral_source": "teman" }))
         .await;
 }
+
+#[laravel::test]
+async fn superadmin_bisa_diturunkan_dari_server_kecuali_yang_terakhir(app: Application) {
+    let (first, second) = (user_with_role("SuperAdmin").await, user_with_role("SuperAdmin").await);
+
+    app.command(&format!("accounts:make-user {}", first.email))
+        .await
+        .assert_successful();
+    app.assert_database_has("users", json!({ "id": first.id, "role": "user" }))
+        .await;
+    app.assert_database_has("activity_logs", json!({ "action": "admin.demote" }))
+        .await;
+    let demoted = User::find(first.id).await.unwrap().unwrap();
+    app.get("/admin")
+        .acting_as(&demoted)
+        .with_session(internal_session())
+        .await
+        .assert_status(403);
+
+    for email in [&second.email, &first.email, "tidak-ada@example.com"] {
+        app.command(&format!("accounts:make-user {email}"))
+            .await
+            .assert_failed();
+    }
+    app.assert_database_has("users", json!({ "id": second.id, "role": "SuperAdmin" }))
+        .await;
+
+    app.command(&format!("accounts:make-superadmin {}", first.email))
+        .await
+        .assert_successful();
+    app.assert_database_has("users", json!({ "id": first.id, "role": "SuperAdmin" }))
+        .await;
+}

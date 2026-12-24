@@ -24,6 +24,17 @@ pub fn check_admin_change(
     Ok(())
 }
 
+/// `active_superadmins` dihitung sebelum perubahan.
+pub fn check_demotion(target: &User, active_superadmins: i64) -> Result<(), &'static str> {
+    if !target.role.is_internal() {
+        return Err("Akun ini sudah user biasa.");
+    }
+    if target.role == Role::SuperAdmin && target.status.is_active() && active_superadmins <= 1 {
+        return Err("Superadmin aktif terakhir tidak bisa diturunkan. Jadikan akun lain Superadmin dulu.");
+    }
+    Ok(())
+}
+
 pub fn check_profile(name: &str, school: &str, domicile: &str) -> Vec<String> {
     [
         ("Nama lengkap", name, 100),
@@ -62,6 +73,14 @@ mod tests {
     fn tidak_bisa_menonaktifkan_diri_sendiri_atau_siswa() {
         assert!(check_admin_change(2, &account(2, Role::Admin), AccountStatus::Inactive, 3).is_err());
         assert!(check_admin_change(1, &account(2, Role::User), AccountStatus::Inactive, 3).is_err());
+    }
+
+    #[test]
+    fn hanya_akun_internal_yang_bisa_diturunkan() {
+        assert!(check_demotion(&account(1, Role::SuperAdmin), 1).is_err());
+        assert!(check_demotion(&account(1, Role::SuperAdmin), 2).is_ok());
+        assert!(check_demotion(&account(1, Role::Admin), 1).is_ok());
+        assert!(check_demotion(&account(1, Role::User), 2).is_err());
     }
 
     #[test]

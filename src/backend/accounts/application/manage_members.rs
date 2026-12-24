@@ -1,5 +1,7 @@
 use super::members::{MemberRepository, Profile};
-use crate::backend::accounts::domain::{AccountStatus, REFERRAL_SOURCES, Role, check_admin_change, check_profile};
+use crate::backend::accounts::domain::{
+    AccountStatus, REFERRAL_SOURCES, Role, check_admin_change, check_demotion, check_profile,
+};
 use crate::shared::AppError;
 
 pub struct ManageMembers<'a, R> {
@@ -37,6 +39,15 @@ impl<'a, R: MemberRepository> ManageMembers<'a, R> {
         let target = self.members.lock(id).await?;
         check_admin_change(actor_id, &target, status, superadmins).map_err(AppError::invalid)?;
         self.apply(id, status).await
+    }
+
+    /// Jalankan di dalam transaksi, supaya dua penurunan bersamaan tidak menghabiskan Superadmin.
+    pub async fn demote(&self, id: u64) -> Result<(), AppError> {
+        let superadmins = self.members.active_superadmins().await?;
+        let target = self.members.lock(id).await?;
+        check_demotion(&target, superadmins).map_err(AppError::invalid)?;
+        self.members.demote(&target).await?;
+        self.members.end_sessions(id).await
     }
 
     async fn apply(&self, id: u64, status: AccountStatus) -> Result<(), AppError> {
