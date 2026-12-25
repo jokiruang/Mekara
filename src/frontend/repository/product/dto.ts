@@ -32,3 +32,5 @@ export interface ProductForm {
     status: ProductStatus;
     items: ProductItem[];
 }
+
+export type ProductChange = 'publish' | 'unpublish' | 'archive' | 'unarchive' | 'duplicate';

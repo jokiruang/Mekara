@@ -1,5 +1,6 @@
 pub const IDLE_LIMIT_SECS: i64 = 30 * 60;
-pub const ABSOLUTE_LIMIT_SECS: i64 = 8 * 60 * 60;
+/// Sama dengan umur cookie ingat-saya di `app.rs`. Setelah ini harus login Google lagi.
+pub const ABSOLUTE_LIMIT_SECS: i64 = 7 * 24 * 60 * 60;
 pub const CONFIRMATION_LIMIT_SECS: i64 = 15 * 60;
 
 /// Gate G7: login Google terakhir lebih dari 15 menit harus diulang sebelum aksi sensitif.
@@ -21,7 +22,7 @@ impl SessionCheck {
             Self::Active => "aktif",
             Self::Missing => "penanda sesi tidak ada",
             Self::IdleExpired => "tidak aktif lebih dari 30 menit",
-            Self::MaxExpired => "sesi lebih dari 8 jam",
+            Self::MaxExpired => "login lebih dari 7 hari",
         }
     }
 }
@@ -44,7 +45,7 @@ pub fn check_internal_session(login_at: Option<i64>, last_seen: Option<i64>, now
 mod tests {
     use super::*;
 
-    const NOW: i64 = 100_000;
+    const NOW: i64 = 1_000_000;
 
     #[test]
     fn sesi_baru_aktif() {
@@ -70,9 +71,9 @@ mod tests {
     }
 
     #[test]
-    fn lebih_8_jam_kedaluwarsa_walau_aktif() {
+    fn lebih_7_hari_kedaluwarsa_walau_aktif() {
         assert_eq!(
-            check_internal_session(Some(NOW - 28_801), Some(NOW - 10), NOW),
+            check_internal_session(Some(NOW - 604_801), Some(NOW - 10), NOW),
             SessionCheck::MaxExpired
         );
     }

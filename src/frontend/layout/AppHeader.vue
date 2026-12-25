@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import PopMenu from '@/components/ui/PopMenu.vue';
 import { inisial } from '@/lib/format';
+import LogoutDialog from '@/shared/component/LogoutDialog.vue';
 
 defineProps<{ section: string; title: string; collapsed: boolean }>();
 const emit = defineEmits<{ menu: []; toggle: [] }>();
 
+const leaving = ref(false);
 const user = computed(() => usePage().props.auth.user);
 const roleName = computed(() => (user.value?.role === 'SuperAdmin' ? 'Super Admin' : 'Admin'));
 </script>
@@ -60,16 +62,16 @@ const roleName = computed(() => (user.value?.role === 'SuperAdmin' ? 'Super Admi
                     <span class="block truncate font-medium">{{ user.name }}</span>
                     <span class="block text-xs text-gray-600">{{ roleName }}</span>
                 </p>
-                <Link
-                    href="/admin/logout"
-                    method="post"
-                    as="button"
+                <button
+                    type="button"
                     class="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-red-500 transition-colors duration-200 hover:bg-gray-50 pointer-coarse:py-3"
+                    @click="leaving = true"
                 >
                     <AppIcon name="logout" :size="16" />
                     Keluar
-                </Link>
+                </button>
             </div>
         </PopMenu>
+        <LogoutDialog v-if="leaving" href="/admin/logout" @close="leaving = false" />
     </header>
 </template>

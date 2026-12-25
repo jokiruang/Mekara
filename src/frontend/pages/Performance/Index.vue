@@ -7,5 +7,5 @@ defineProps<{ points: TrackerPoint[] }>();
 </script>
 
 <template>
-    <StudentLayout title="Performance Tracker"><PerformanceContainer :points="points" /></StudentLayout>
+    <StudentLayout><PerformanceContainer :points="points" /></StudentLayout>
 </template>

@@ -14,6 +14,8 @@ export const sourceLabel: Record<string, string> = {
     instagram: 'Instagram',
     tiktok: 'TikTok',
     whatsapp: 'WhatsApp',
+    threads: 'Threads',
+    twitter: 'Twitter (X)',
     sekolah: 'Sekolah',
     teman: 'Teman',
     lainnya: 'Lainnya',

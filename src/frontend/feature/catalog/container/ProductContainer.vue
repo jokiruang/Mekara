@@ -2,6 +2,7 @@
 import { router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
+import { usePopup } from '@/hooks/use-popup';
 import { seriesName } from '@/layout/studentData';
 import { rupiah } from '@/lib/format';
 import { categoryLabel, subtestColor, subtestLabel } from '@/lib/subtest';
@@ -14,6 +15,7 @@ import { benefits } from '../data';
 
 const props = defineProps<{ product: StoreProduct }>();
 const page = usePage();
+const popup = usePopup();
 const signedIn = computed(() => page.props.auth.user?.role === 'user');
 const busy = ref(false);
 const problems = ref<string[]>([]);
@@ -66,7 +68,7 @@ async function buy() {
                 <NeoButton v-else-if="!product.price_idr" :href="`/claim/${product.id}`" icon="play" class="flex-1"
                     >Klaim Gratis</NeoButton
                 >
-                <NeoButton v-else-if="!signedIn" href="/login" icon="login" class="flex-1"
+                <NeoButton v-else-if="!signedIn" icon="login" class="flex-1" @click="popup.open('masuk')"
                     >Masuk untuk Membeli</NeoButton
                 >
                 <NeoButton v-else icon="shopping-bag" class="flex-1" :busy="busy" @click="buy">Beli Sekarang</NeoButton>

@@ -24,7 +24,7 @@ onBeforeUnmount(() => {
         <p class="text-base font-medium">{{ order.product_name }}</p>
         <p class="text-[32px] leading-tight font-semibold">{{ rupiah(order.amount_idr) }}</p>
         <template v-if="order.qr_url && left > 0">
-            <img :src="order.qr_url" alt="Kode QRIS untuk membayar" width="260" height="260" class="size-[260px]" />
+            <img :src="order.qr_url" alt="Kode QRIS untuk membayar" class="w-full max-w-[280px]" />
             <p class="text-gray-600">Scan dengan aplikasi bank atau dompet digital mana pun.</p>
             <p role="timer" class="font-medium">
                 Berlaku <span class="font-semibold text-red-500 tabular-nums">{{ clock }}</span> lagi

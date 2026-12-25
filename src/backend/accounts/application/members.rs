@@ -75,11 +75,13 @@ pub trait MemberRepository: Send + Sync {
     /// Kunci semua Superadmin aktif lalu hitung, supaya dua penonaktifan bersamaan tidak lolos.
     fn active_superadmins(&self) -> impl Future<Output = Result<i64, AppError>> + Send;
     fn set_status(&self, id: u64, status: AccountStatus) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// Cabut role internal, termasuk undangan yang belum dipakai supaya login berikutnya tidak menaikkannya lagi.
+    fn demote(&self, member: &Member) -> impl Future<Output = Result<(), AppError>> + Send;
     /// Pesanan, akses, klaim, ujian, laporan, atau berkas yang harus tetap punya pemilik.
     fn has_history(&self, id: u64) -> impl Future<Output = Result<bool, AppError>> + Send;
     fn delete(&self, id: u64) -> impl Future<Output = Result<(), AppError>> + Send;
     fn end_sessions(&self, id: u64) -> impl Future<Output = Result<(), AppError>> + Send;
     fn save_profile(&self, id: u64, profile: &Profile<'_>) -> impl Future<Output = Result<(), AppError>> + Send;
     /// Sumber hanya disimpan sekali, pada onboarding pertama.
-    fn onboard(&self, id: u64, source: &str, note: &str) -> impl Future<Output = Result<(), AppError>> + Send;
+    fn onboard(&self, id: u64, source: &str) -> impl Future<Output = Result<(), AppError>> + Send;
 }

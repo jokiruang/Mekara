@@ -10,9 +10,23 @@ use crate::backend::accounts::infrastructure::{PgInvitationRepository, PgUserRep
 use crate::backend::audit::domain::{Action, ActivityEntry, Actor};
 use crate::backend::audit::http::{context_from, record};
 
-pub async fn redirect(Params(provider): Params<Provider>) -> laravel::Result<Redirect> {
+#[laravel::query]
+pub struct RedirectQuery {
+    #[default]
+    kembali: String,
+}
+
+pub async fn redirect(
+    Params(provider): Params<Provider>,
+    Query(query): Query<RedirectQuery>,
+    request: Request,
+) -> laravel::Result<Redirect> {
     // Mekara hanya memakai Google.
     laravel::abort_unless(provider == Provider::GOOGLE, 404)?;
+    if is_local_path(&query.kembali) {
+        // Kunci yang dibaca `Redirect::intended`.
+        request.session()?.put("url.intended", query.kembali);
+    }
     social::provider(provider)
         .with([("prompt", "select_account")])
         .redirect()
@@ -69,8 +83,8 @@ pub async fn callback(
         laravel::abort!(500);
     };
 
-    // G6: tanpa remember me.
-    auth.login(&model).await?;
+    // Masuk lagi otomatis setelah sesinya habis, sampai batas `remember_for` di `app.rs`.
+    auth.login(&model).remember(true).await?;
 
     if user.role.is_internal() {
         let session = request.session()?;
@@ -92,5 +106,23 @@ pub async fn callback(
         Ok(Redirect::to("/admin"))
     } else {
         Ok(Redirect::intended(home::show, ()))
+    }
+}
+
+/// Hanya path di situs ini, supaya tautan login tidak bisa dipakai mengarahkan ke situs lain.
+fn is_local_path(path: &str) -> bool {
+    path.starts_with('/') && !path.starts_with("//") && !path.contains(['\\', '\n', '\r'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_local_path;
+
+    #[test]
+    fn hanya_kembali_ke_situs_sendiri() {
+        assert!(is_local_path("/catalog/3"));
+        for path in ["", "//jahat.com", "https://jahat.com", "/\\jahat.com"] {
+            assert!(!is_local_path(path), "{path}");
+        }
     }
 }

@@ -511,6 +511,13 @@
                 display 0.2s allow-discrete;
         }
 
+        /* Selalu ke bawah. Batasnya sisa layar di bawah field, dan baru bisa digulir kalau daftarnya lebih panjang. */
+        select.neo-field::picker(select) {
+            position-try: none;
+            max-height: calc(100% - 8px);
+            overflow-y: auto;
+        }
+
         select:is(.field, .neo-field):open::picker(select) {
             opacity: 1;
             transform: none;

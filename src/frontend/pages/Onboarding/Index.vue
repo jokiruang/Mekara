@@ -6,5 +6,5 @@ defineProps<{ name: string }>();
 </script>
 
 <template>
-    <StudentLayout title="Lengkapi Profil" flowers><OnboardingContainer :name="name" /></StudentLayout>
+    <StudentLayout flowers><OnboardingContainer :name="name" /></StudentLayout>
 </template>

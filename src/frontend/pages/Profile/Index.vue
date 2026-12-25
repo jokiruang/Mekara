@@ -14,5 +14,5 @@ defineProps<{
 </script>
 
 <template>
-    <StudentLayout title="Profil Saya"><ProfileContainer :profile="profile" /></StudentLayout>
+    <StudentLayout><ProfileContainer :profile="profile" /></StudentLayout>
 </template>

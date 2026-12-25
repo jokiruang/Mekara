@@ -1,4 +1,6 @@
 use laravel::auth::{Auth, Authenticated};
+use laravel::head::schema::{Availability, Brand, Breadcrumbs, Offer, Product};
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
@@ -9,6 +11,7 @@ use crate::backend::accounts::infrastructure::models::User;
 use crate::backend::catalog::application::{ProductRepository, StoreProduct};
 use crate::backend::catalog::infrastructure::PgProductRepository;
 use crate::backend::content::infrastructure::signed_url;
+use crate::seo;
 use crate::shared::http::{ApiResult, or_abort, respond};
 
 async fn present(product: StoreProduct, owned: &[u64], favorites: &[u64]) -> Value {
@@ -57,6 +60,7 @@ pub async fn toggle_favorite(
 
 pub async fn landing(auth: Auth<User>) -> laravel::Result<Page> {
     let products = products(&auth, None).await?;
+    head::merge(seo::landing());
     Ok(inertia::render("Landing/Index", props! { products }))
 }
 
@@ -65,7 +69,35 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
     Ok(inertia::render("Catalog/Index", props! { products }))
 }
 
+fn product_head(id: u64, product: &Value) -> Head {
+    let text = |key: &str| product[key].as_str().unwrap_or_default().trim();
+    let (name, url) = (text("name"), seo::absolute(&format!("/catalog/{id}")));
+    let mut head = Head::new().title(name);
+    let mut schema = Product::new()
+        .name(name)
+        .image(seo::absolute("/og.png"))
+        .brand(Brand::new().name("Mekara"))
+        .offers(
+            Offer::new()
+                .price(product["price_idr"].clone())
+                .currency("IDR")
+                .availability(Availability::InStock)
+                .url(&url),
+        );
+    if !text("summary").is_empty() {
+        head = head.description(text("summary"));
+        schema = schema.description(text("summary"));
+    }
+    head.schema(schema).schema(
+        Breadcrumbs::new()
+            .item("Beranda", seo::absolute("/"))
+            .item("Katalog", seo::absolute("/catalog"))
+            .item(name, &url),
+    )
+}
+
 pub async fn show(Params(id): Params<u64>, auth: Auth<User>) -> laravel::Result<Page> {
     let product = products(&auth, Some(id)).await?.pop().or_abort(404)?;
+    head::merge(product_head(id, &product));
     Ok(inertia::render("Catalog/Show", props! { product }))
 }

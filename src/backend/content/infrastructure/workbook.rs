@@ -8,6 +8,9 @@ use crate::shared::AppError;
 
 const MAX_CELL_CHARS: usize = 20_000;
 
+/// Kolom `gambar`, satu-satunya yang boleh tidak ada.
+const REQUIRED_COLUMNS: usize = HEADERS.len() - 1;
+
 /// Excel dikenali dari isinya, bukan dari nama file. Selain itu dibaca sebagai CSV.
 pub fn read_sheet(bytes: Vec<u8>) -> Result<QuestionSheet, AppError> {
     if bytes.starts_with(b"PK") {
@@ -65,7 +68,7 @@ fn delimiter(content: &str) -> u8 {
 }
 
 fn check_headers(headers: &[String]) -> Result<(), AppError> {
-    if headers.len() < HEADERS.len()
+    if headers.len() < REQUIRED_COLUMNS
         || HEADERS
             .iter()
             .zip(headers)
@@ -103,7 +106,7 @@ fn clean(cell: &str) -> String {
     cell.trim().chars().take(MAX_CELL_CHARS).collect()
 }
 
-const EXAMPLES: [[&str; 15]; 4] = [
+const EXAMPLES: [[&str; 16]; 4] = [
     [
         "pu",
         "pg",
@@ -119,6 +122,7 @@ const EXAMPLES: [[&str; 15]; 4] = [
         "B",
         "",
         "1 + 1 = 2",
+        "",
         "",
     ],
     [
@@ -137,6 +141,7 @@ const EXAMPLES: [[&str; 15]; 4] = [
         "",
         "2 dan 4 habis dibagi 2",
         "",
+        "",
     ],
     [
         "pu",
@@ -154,6 +159,7 @@ const EXAMPLES: [[&str; 15]; 4] = [
         "",
         "Q bernilai 3, jadi ganjil",
         "",
+        "",
     ],
     [
         "pk",
@@ -170,6 +176,7 @@ const EXAMPLES: [[&str; 15]; 4] = [
         "2,5",
         "0,01",
         "5 / 2 = 2,5",
+        "",
         "",
     ],
 ];
@@ -192,11 +199,18 @@ pub fn template() -> Result<Vec<u8>, XlsxError> {
 
 /// Titik koma dipilih supaya langsung rapi di Excel berbahasa Indonesia; BOM membuatnya terbaca sebagai UTF-8.
 pub fn template_csv() -> Result<Vec<u8>, csv::Error> {
+    template_with_image("")
+}
+
+/// `image` mengisi kolom gambar di contoh pertama.
+pub(super) fn template_with_image(image: &str) -> Result<Vec<u8>, csv::Error> {
     let mut writer = csv::WriterBuilder::new()
         .delimiter(b';')
         .from_writer("\u{feff}".as_bytes().to_vec());
     writer.write_record(HEADERS)?;
-    for cells in EXAMPLES {
+    let mut examples = EXAMPLES;
+    examples[0][HEADERS.len() - 1] = image;
+    for cells in examples {
         writer.write_record(cells)?;
     }
     writer.into_inner().map_err(|error| error.into_error().into())
@@ -205,13 +219,18 @@ pub fn template_csv() -> Result<Vec<u8>, csv::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::content::application::parse_rows;
+    use crate::backend::content::application::{ImportFile, ImportPreview, parse_rows};
     use crate::backend::content::domain::SubtestType;
+
+    fn preview(sheet: QuestionSheet, allowed: &[SubtestType]) -> ImportPreview {
+        let images = Default::default();
+        parse_rows(&ImportFile { sheet, images }, allowed).0
+    }
 
     #[test]
     fn template_bisa_diimport_lagi() {
         let sheet = read_sheet(template().unwrap()).unwrap();
-        let (preview, _) = parse_rows(sheet, &[SubtestType::Pu, SubtestType::Pk]);
+        let preview = preview(sheet, &[SubtestType::Pu, SubtestType::Pk]);
         assert_eq!((preview.valid, preview.invalid), (4, 0));
         assert_eq!(preview.rows[0].row, 2);
     }
@@ -230,19 +249,19 @@ mod tests {
     fn stimulus_csv_boleh_berisi_koma_dan_baris_baru() {
         let file = format!(
             "{}\r\npu,pg,,,\"Ani, Budi, dan Citra.\r\nMereka \"\"teman\"\".\",Siapa?,Ani,Budi,,,,A,,Jelas,\r\n",
-            HEADERS.join(",")
+            HEADERS[..15].join(",")
         );
         let sheet = read_sheet(file.into_bytes()).unwrap();
         assert_eq!(sheet.rows[0].0, 2);
         assert_eq!(sheet.rows[0].1[4], "Ani, Budi, dan Citra.\r\nMereka \"teman\".");
-        assert_eq!(parse_rows(sheet, &[SubtestType::Pu]).0.valid, 1);
+        assert_eq!(preview(sheet, &[SubtestType::Pu]).valid, 1);
     }
 
     #[test]
     fn koma_tanpa_kutip_dilaporkan() {
         let file = format!(
             "{}\npu,pg,,,Ani, Budi, dan Citra,Siapa?,Ani,Budi,,,,A,,Jelas,trik",
-            HEADERS.join(",")
+            HEADERS[..15].join(",")
         );
         let Err(AppError::Invalid(problems)) = read_sheet(file.into_bytes()) else {
             panic!("harusnya ditolak");

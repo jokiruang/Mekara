@@ -1,4 +1,5 @@
 use laravel::auth::Authenticated;
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Deserialize;
@@ -97,6 +98,7 @@ pub async fn show(
         return Ok(Redirect::to(format!("/results/{id}")).into_response());
     }
     let room = or_abort(snapshot(&attempt, &device_token(&request)?).await)?;
+    head::merge(Head::new().title(attempt.title));
     let page: Page = inertia::render("Exam/Room", props! { room });
     Ok(page.into_response())
 }

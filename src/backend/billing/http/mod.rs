@@ -1,4 +1,5 @@
 use laravel::auth::{Auth, Authenticated};
+use laravel::head::{self, Head};
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::http::sse::EventStream;
 use laravel::inertia::{self, Page, props};
@@ -33,7 +34,9 @@ pub fn service() -> Billing {
 
 /// Dipasang di dalam grup `/admin/superadmin`.
 pub fn admin_routes(route: &mut Router) {
-    route.get("/transactions", index);
+    route
+        .get("/transactions", index)
+        .with_head(Head::new().title("Transactions"));
     route.post("/api/transactions/{id}/recheck", recheck);
     route.post("/api/transactions/{id}/refund", refund);
     route.post("/api/transactions/fees", import_fees);
@@ -44,7 +47,9 @@ pub fn student_routes(route: &mut Router) {
     route
         .post("/api/checkout", checkout)
         .middleware(Throttle::per_minute(10).bucket("checkout"));
-    route.get("/orders", history);
+    route
+        .get("/orders", history)
+        .with_head(Head::new().title("Riwayat Pembelian"));
     route.get("/orders/{id}", show);
     route
         .get("/api/orders/{id}", status)
@@ -206,6 +211,7 @@ async fn show(Params(id): Params<u64>, Authenticated(user): Authenticated<User>)
     if order.status == "pending" && order.qr_url.is_none() && service().ensure_charged(id).await.is_ok() {
         order = or_abort(PgOrderRepository.view(id, user.id).await)?;
     }
+    head::merge(Head::new().title(&order.invoice));
     Ok(inertia::render("Orders/Show", props! { order }))
 }
 

@@ -30,7 +30,7 @@ const { query, goTo, selected, problems, archiving, removal, actions, askRemoval
 
 <template>
     <PageTitle title="Tryout Management" subtitle="Kelola konten tryout, subtes, soal, dan kesiapan rilis.">
-        <BaseButton v-if="selected.length" variant="outline" icon="delete" @click="askRemoval">
+        <BaseButton v-if="selected.length" variant="outline" icon="delete" @click="askRemoval(selected)">
             Hapus {{ selected.length }} dipilih
         </BaseButton>
         <IconButton
@@ -73,7 +73,7 @@ const { query, goTo, selected, problems, archiving, removal, actions, askRemoval
     <ConfirmDialog
         v-if="archiving"
         title="Arsipkan konten"
-        :message="`${archiving.title} tidak bisa diedit atau dimasukkan ke produk lagi. Siswa yang sudah punya akses tetap bisa mengerjakan.`"
+        :message="`${archiving.title} tidak bisa diedit atau dimasukkan ke produk selama diarsipkan, dan bisa dikembalikan kapan saja. Siswa yang sudah punya akses tetap bisa mengerjakan.`"
         confirm-label="Arsipkan"
         danger
         :run="archive"
@@ -82,8 +82,13 @@ const { query, goTo, selected, problems, archiving, removal, actions, askRemoval
     />
     <ConfirmDialog
         v-if="removal"
-        title="Hapus konten terpilih"
-        :message="`${removal.deletable.length} akan dihapus permanen, ${removal.archivable.length} hanya bisa diarsipkan karena sudah Siap atau pernah dipakai.`"
+        :title="removal.deletable.length ? 'Hapus konten' : 'Tidak bisa dihapus'"
+        :message="
+            removal.deletable.length
+                ? `${removal.deletable.length} konten beserta soalnya dihapus permanen dan tidak bisa dikembalikan.`
+                : 'Konten ini masih dibutuhkan siswa atau produk, jadi tidak dihapus supaya akses dan nilainya tetap ada.'
+        "
+        :confirm-label="removal.deletable.length ? 'Hapus permanen' : 'Arsipkan saja'"
         with-reason
         danger
         :run="remove"
@@ -92,7 +97,10 @@ const { query, goTo, selected, problems, archiving, removal, actions, askRemoval
     >
         <div class="max-h-40 space-y-3 overflow-y-auto text-gray-600">
             <p v-if="removal.deletable.length"><strong>Dihapus:</strong> {{ removal.deletable.join(', ') }}</p>
-            <p v-if="removal.archivable.length"><strong>Diarsipkan:</strong> {{ removal.archivable.join(', ') }}</p>
+            <p v-if="removal.archivable.length">
+                <strong>Hanya diarsipkan:</strong> {{ removal.archivable.join(', ') }}
+            </p>
+            <p v-if="removal.kept.length"><strong>Tetap di arsip:</strong> {{ removal.kept.join(', ') }}</p>
         </div>
     </ConfirmDialog>
 </template>

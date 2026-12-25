@@ -1,6 +1,7 @@
 mod student;
 
 use laravel::auth::Auth;
+use laravel::head::Head;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Deserialize;
@@ -21,7 +22,9 @@ use crate::shared::http::{ApiResult, body, or_abort};
 
 /// Dipasang di dalam grup siswa.
 pub fn student_routes(route: &mut Router) {
-    route.get("/claim/{product}", student::form);
+    route
+        .get("/claim/{product}", student::form)
+        .with_head(Head::new().title("Klaim Gratis"));
     route
         .post("/api/claims/{product}", student::submit)
         .middleware(laravel::http::middleware::Throttle::per_minute(5).bucket("claim"));
@@ -29,10 +32,12 @@ pub fn student_routes(route: &mut Router) {
 
 /// Dipasang di dalam grup `/admin`.
 pub fn routes(route: &mut Router) {
-    route.get("/access", index);
+    route
+        .get("/access", index)
+        .with_head(Head::new().title("Tryout Access"));
     route.post("/api/access", grant);
     route.post("/api/access/{id}/revoke", revoke);
-    route.get("/claims", claims);
+    route.get("/claims", claims).with_head(Head::new().title("Free Claim"));
     route.post("/api/claims/{id}/approve", approve);
     route.post("/api/claims/{id}/reject", reject);
 }

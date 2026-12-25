@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import flower from '@/assets/landing/flower-dark.svg';
 import NeoButton from '@/components/ui/NeoButton.vue';
+import { usePopup } from '@/hooks/use-popup';
 import type { StoreProduct } from '@/repository/store/dto';
 import HighlightTitle from '@/shared/component/HighlightTitle.vue';
 import MarqueeStrip from '@/shared/component/MarqueeStrip.vue';
@@ -10,6 +11,7 @@ import ProductBrowser from '../component/ProductBrowser.vue';
 
 defineProps<{ products: StoreProduct[] }>();
 const page = usePage();
+const popup = usePopup();
 const series = computed(() => new URLSearchParams(page.url.split('?')[1]).get('seri') ?? '');
 </script>
 
@@ -34,7 +36,7 @@ const series = computed(() => new URLSearchParams(page.url.split('?')[1]).get('s
             </p>
             <div class="flex flex-wrap gap-4">
                 <NeoButton href="/#faq" external variant="white">Lihat FAQ</NeoButton>
-                <NeoButton href="/support" variant="yellow" icon="support">Hubungi Kami</NeoButton>
+                <NeoButton variant="yellow" icon="support" @click="popup.open('hubungi')">Hubungi Kami</NeoButton>
             </div>
         </section>
     </div>

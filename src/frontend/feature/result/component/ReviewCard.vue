@@ -45,7 +45,7 @@ async function mark() {
                 type="button"
                 :aria-pressed="favorite"
                 aria-label="Simpan soal ke favorit"
-                class="rounded-lg border border-r-2 border-b-2 border-gray-800 p-2 hover:bg-gray-50"
+                class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-r-2 border-b-2 border-gray-800 hover:bg-gray-50"
                 @click="mark"
             >
                 <AppIcon :name="favorite ? 'star' : 'star-outline'" :class="{ 'text-yellow-200': favorite }" />

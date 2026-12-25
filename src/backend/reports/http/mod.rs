@@ -1,4 +1,5 @@
 use laravel::auth::{Auth, Authenticated};
+use laravel::head::Head;
 use laravel::http::middleware::Throttle;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -16,7 +17,9 @@ use crate::shared::http::{ApiResult, body, or_abort, respond};
 
 /// Dipasang di dalam grup `/admin`.
 pub fn admin_routes(route: &mut Router) {
-    route.get("/reports", index);
+    route
+        .get("/reports", index)
+        .with_head(Head::new().title("Laporan Soal"));
     route.post("/api/reports/{id}", update);
     route.post("/api/questions/{id}/correct-key", correct_key);
     route.post("/api/questions/{id}/exclude", exclude);

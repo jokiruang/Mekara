@@ -55,7 +55,7 @@ async fn ujian_subtes_dari_mulai_sampai_koreksi_kunci(app: Application) {
     let (question, section) = (&state["questions"][0]["id"], &state["sections"][0]["id"]);
 
     // Halaman lain diarahkan kembali ke ujian, dan pembahasan belum bisa dibuka.
-    app.get("/dashboard")
+    app.get("/my-tryouts")
         .acting_as(&user)
         .await
         .assert_redirect_to(format!("/exam/{id}"));
@@ -181,5 +181,5 @@ async fn kuota_lima_percobaan_dan_kunci_antar_tryout(app: Application) {
     }
     assert_eq!(start_other().await["ok"], false);
     app.get("/performance").acting_as(&user).await.assert_ok();
-    app.get("/dashboard").acting_as(&user).await.assert_ok();
+    app.get("/my-tryouts").acting_as(&user).await.assert_ok();
 }

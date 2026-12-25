@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::auth::{Auth, Authenticated};
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
@@ -19,21 +20,15 @@ use crate::backend::exam::infrastructure::PgExamRepository;
 use crate::shared::AppError;
 use crate::shared::http::{ApiResult, or_abort, respond};
 
-pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let contents = or_abort(PgExamRepository.owned(user.id).await)?;
-    let tracker = or_abort(PgExamRepository.tracker(user.id).await)?;
-    let notices = or_abort(PgExamRepository.notices(user.id).await)?;
-    let claim = or_abort(PgClaimRepository.latest(user.id).await)?;
-    Ok(inertia::render(
-        "Dashboard/Index",
-        props! { contents, tracker, notices, claim },
-    ))
-}
-
 pub async fn owned(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let contents = or_abort(PgExamRepository.owned(user.id).await)?;
+    let notices = or_abort(PgExamRepository.notices(user.id).await)?;
+    let claim = or_abort(PgClaimRepository.latest(user.id).await)?;
     let max_attempts = MAX_ATTEMPTS;
-    Ok(inertia::render("MyTryouts/Index", props! { contents, max_attempts }))
+    Ok(inertia::render(
+        "MyTryouts/Index",
+        props! { contents, max_attempts, notices, claim },
+    ))
 }
 
 pub async fn detail(Params(id): Params<u64>, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -53,6 +48,7 @@ pub async fn detail(Params(id): Params<u64>, Authenticated(user): Authenticated<
     let attempts = or_abort(PgExamRepository.history(user.id, id).await)?;
     let downloadable = or_abort(PgExamRepository.may_download(user.id, id).await)?;
     let max_attempts = MAX_ATTEMPTS;
+    head::merge(Head::new().title(&content.title));
     Ok(inertia::render(
         "MyTryouts/Show",
         props! { content, sections, attempts, downloadable, max_attempts },
@@ -154,6 +150,7 @@ pub async fn material(Params(id): Params<u64>, Authenticated(user): Authenticate
     let version_id = or_abort(PgExamRepository.may_download(user.id, id).await)?.or_abort(403)?;
     let title = or_abort(PgContentRepository.published(id).await)?.title;
     let sections = or_abort(unlocked_sections(version_id, user.id, None).await)?;
+    head::merge(Head::new().title(format!("Materi {title}")));
     let back = format!("/my-tryouts/{id}");
     Ok(inertia::render("MyTryouts/Material", props! { title, sections, back }))
 }

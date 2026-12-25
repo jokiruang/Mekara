@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
+import { usePopup } from '@/hooks/use-popup';
 import StatusPage from '@/layout/StatusPage.vue';
 import ChatButton from '@/shared/component/ChatButton.vue';
 
 const props = defineProps<{ error: { status: number; message: string } }>();
+const popup = usePopup();
 const copy: Record<number, { lead: string; highlight: string; text?: string }> = {
     401: { lead: 'Sesi kamu habis,', highlight: 'login lagi, ya', text: 'Masuk lagi dengan akun Google kamu.' },
     403: { lead: 'Halaman ini', highlight: 'tidak bisa dibuka' },
@@ -26,7 +28,7 @@ const content = computed(
 
 <template>
     <StatusPage :lead="content.lead" :highlight="content.highlight" :text="content.text ?? error.message">
-        <NeoButton v-if="error.status === 401" href="/login">Masuk</NeoButton>
+        <NeoButton v-if="error.status === 401" @click="popup.open('masuk')">Masuk</NeoButton>
         <NeoButton v-else href="/" external>Kembali ke Beranda</NeoButton>
         <ChatButton />
     </StatusPage>

@@ -105,3 +105,25 @@ async fn admin_biasa_tidak_bisa_menutup_situs(app: Application) {
     }
     app.get("/").await.assert_ok();
 }
+
+#[laravel::test]
+async fn coming_soon_tidak_membuka_halaman_bermenu(app: Application) {
+    laravel::db::query!("UPDATE site_settings SET coming_soon_on = true")
+        .statement()
+        .await
+        .unwrap();
+    for path in ["/", "/catalog", "/support", "/info/syarat"] {
+        app.get(path)
+            .await
+            .assert_status(503)
+            .assert_inertia()
+            .component("ComingSoon");
+    }
+    app.get("/info/tentang")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Info/Show")
+        .equals("closed", true);
+    app.get("/robots.txt").await.assert_ok();
+}

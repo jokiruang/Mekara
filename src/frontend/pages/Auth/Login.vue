@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import LoginContainer from '@/feature/auth/container/LoginContainer.vue';
+import { router } from '@inertiajs/vue3';
+import LoginPopup from '@/feature/auth/component/LoginPopup.vue';
 import StudentLayout from '@/layout/StudentLayout.vue';
 </script>
 
 <template>
-    <StudentLayout title="Masuk" flowers><LoginContainer /></StudentLayout>
+    <StudentLayout bare flowers><LoginPopup @close="router.visit('/')" /></StudentLayout>
 </template>

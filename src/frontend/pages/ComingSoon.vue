@@ -9,9 +9,9 @@ import ChatButton from '@/shared/component/ChatButton.vue';
         lead="Website Mekara Sedang Dalam"
         highlight="Proses Pengembangan"
         text="Maaf temen temen, website Mekara masi dalam pengembangan, kita bakalan kasi pengalaman belajar SNBT dan TO terbaik buat kamu"
-        :open-links="['/support', '/info/tentang']"
+        :open-links="['/info/tentang']"
     >
-        <NeoButton href="/" external>Kembali ke Beranda</NeoButton>
+        <NeoButton href="https://chat.whatsapp.com/I9yume60vZGEzCMGVPIKKB" external>Join Community</NeoButton>
         <ChatButton />
     </StatusPage>
 </template>

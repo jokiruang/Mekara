@@ -3,6 +3,7 @@ mod storefront;
 pub use storefront::favorites as favorite_products;
 
 use laravel::auth::Auth;
+use laravel::head::Head;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Deserialize;
@@ -21,7 +22,11 @@ use crate::shared::http::{ApiResult, body, or_abort};
 /// Bisa dibuka tanpa login.
 pub fn public_routes(route: &mut Router) {
     route.get("/", storefront::landing);
-    route.get("/catalog", storefront::index);
+    route.get("/catalog", storefront::index).with_head(
+        Head::new()
+            .title("Katalog Paket Belajar")
+            .description("Pilih paket tryout, latihan, dan simulasi UTBK-SNBT yang cocok dengan ritme belajarmu. Sekali bayar, lengkap dengan pembahasan."),
+    );
     route.get("/catalog/{id}", storefront::show);
 }
 
@@ -31,15 +36,22 @@ pub fn student_routes(route: &mut Router) {
 
 /// Dipasang di dalam grup `/admin/superadmin`.
 pub fn routes(route: &mut Router) {
-    route.get("/products", index);
-    route.get("/products/create", create);
-    route.get("/products/{id}/edit", edit);
+    route
+        .get("/products", index)
+        .with_head(Head::new().title("Product List"));
+    route
+        .get("/products/create", create)
+        .with_head(Head::new().title("Tambah Produk"));
+    route
+        .get("/products/{id}/edit", edit)
+        .with_head(Head::new().title("Edit Produk"));
     route.get("/api/products/available-contents", available);
     route.post("/api/products", store);
     route.post("/api/products/{id}", update);
     route.post("/api/products/{id}/publish", publish);
     route.post("/api/products/{id}/unpublish", unpublish);
     route.post("/api/products/{id}/archive", archive);
+    route.post("/api/products/{id}/unarchive", unarchive);
     route.post("/api/products/{id}/duplicate", duplicate);
 }
 
@@ -189,6 +201,16 @@ async fn archive(Params(id): Params<u64>, auth: Auth<User>, request: Request) ->
     operator
         .run(operator.entry("product.archive").on("product", id), async {
             service().archive(id).await?;
+            Ok(ApiResult::ok(id))
+        })
+        .await
+}
+
+async fn unarchive(Params(id): Params<u64>, auth: Auth<User>, request: Request) -> laravel::Result<Json<ApiResult>> {
+    let operator = Operator::from(&auth, &request).await?;
+    operator
+        .run(operator.entry("product.unarchive").on("product", id), async {
+            service().unarchive(id).await?;
             Ok(ApiResult::ok(id))
         })
         .await

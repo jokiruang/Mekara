@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { computed, useTemplateRef } from 'vue';
 import flower from '@/assets/landing/flower-pale.svg';
+import google from '@/assets/landing/google.svg';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
 import PopMenu from '@/components/ui/PopMenu.vue';
+import LoginPopup from '@/feature/auth/component/LoginPopup.vue';
+import ContactPopup from '@/feature/info/component/ContactPopup.vue';
+import { type PopupName, usePopup } from '@/hooks/use-popup';
 import BrandLogo from '@/shared/component/BrandLogo.vue';
+import LogoutDialog from '@/shared/component/LogoutDialog.vue';
 import SiteFooter from './SiteFooter.vue';
 import { publicMenu, seriesName, seriesOrder, studentMenu } from './studentData';
 
 withDefaults(
     defineProps<{
-        title: string;
         footer?: 'full' | 'bar';
         flowers?: boolean;
         /** Tanpa header dan menu, untuk halaman status. */
@@ -27,16 +31,23 @@ const user = computed(() => page.props.auth.user);
 const isStudent = computed(() => user.value?.role === 'user');
 const drawer = useTemplateRef<HTMLDialogElement>('drawer');
 const close = () => drawer.value?.close();
+const popup = usePopup();
+const shown = popup.active;
+popup.openFrom(page.url);
+
+function openFromDrawer(name: PopupName) {
+    close();
+    popup.open(name);
+}
 const isActive = (href: string) => page.url.split(/[?#]/)[0].startsWith(href);
 </script>
 
 <template>
-    <Head :title="title" />
     <div class="relative flex min-h-dvh flex-col overflow-x-clip bg-white font-outfit">
         <header v-if="!bare" class="relative z-20 border-b-2 border-gray-100 bg-white print:hidden">
             <div class="page flex h-[72px] items-center justify-between gap-4">
                 <div class="flex items-center gap-12">
-                    <Link :href="isStudent ? '/dashboard' : '/'" aria-label="Beranda Mekara"><BrandLogo /></Link>
+                    <Link :href="isStudent ? '/my-tryouts' : '/'" aria-label="Beranda Mekara"><BrandLogo /></Link>
                     <nav aria-label="Menu utama" class="hidden items-center gap-8 font-semibold lg:flex">
                         <PopMenu panel-class="top-9 left-0">
                             <template #trigger="{ open }">
@@ -62,6 +73,9 @@ const isActive = (href: string) => page.url.split(/[?#]/)[0].startsWith(href);
                         <a v-for="item in publicMenu" :key="item.href" :href="item.href" class="hover:text-blue-600">{{
                             item.label
                         }}</a>
+                        <button type="button" class="hover:text-blue-600" @click="popup.open('hubungi')">
+                            Hubungi Kami
+                        </button>
                     </nav>
                 </div>
                 <div class="flex items-center gap-3">
@@ -73,10 +87,22 @@ const isActive = (href: string) => page.url.split(/[?#]/)[0].startsWith(href);
                     >
                     <NeoButton v-else-if="user" href="/admin" class="min-h-[37px]! py-2!">Panel</NeoButton>
                     <template v-else>
-                        <Link href="/login" class="hidden px-6 py-2 font-semibold hover:text-blue-600 sm:block"
-                            >Masuk</Link
+                        <button
+                            type="button"
+                            class="hidden items-center gap-2 px-6 py-2 font-semibold hover:text-blue-600 sm:flex"
+                            @click="popup.open('masuk')"
                         >
-                        <NeoButton href="/login" icon="login" class="min-h-[37px]! px-4! py-2!">Daftar</NeoButton>
+                            <img :src="google" alt="" width="24" height="24" class="size-5" />Masuk
+                        </button>
+                        <NeoButton class="min-h-[37px]! px-4! py-2!" @click="popup.open('masuk')"
+                            ><img
+                                :src="google"
+                                alt=""
+                                width="24"
+                                height="24"
+                                class="size-5 rounded-full bg-white p-0.5"
+                            />Daftar</NeoButton
+                        >
                     </template>
                     <button
                         type="button"
@@ -119,6 +145,13 @@ const isActive = (href: string) => page.url.split(/[?#]/)[0].startsWith(href);
                     @click="close"
                     ><AppIcon :name="item.icon" />{{ item.label }}</Link
                 >
+                <button
+                    type="button"
+                    class="flex items-center gap-3 rounded-lg p-3 text-left hover:bg-gray-50"
+                    @click="openFromDrawer('bantuan')"
+                >
+                    <AppIcon name="support" />Pusat Bantuan
+                </button>
             </nav>
             <nav
                 aria-label="Menu situs"
@@ -134,15 +167,22 @@ const isActive = (href: string) => page.url.split(/[?#]/)[0].startsWith(href);
                     @click="close"
                     >{{ item.label }}</a
                 >
+                <button
+                    type="button"
+                    class="rounded-lg p-3 text-left hover:bg-gray-50"
+                    @click="openFromDrawer('hubungi')"
+                >
+                    Hubungi Kami
+                </button>
             </nav>
-            <Link
+            <button
                 v-if="isStudent"
-                href="/logout"
-                method="post"
-                as="button"
+                type="button"
                 class="mt-1 flex w-full items-center gap-3 rounded-lg p-3 font-medium text-red-500 hover:bg-red-50"
-                ><AppIcon name="logout" />Keluar</Link
+                @click="openFromDrawer('keluar')"
             >
+                <AppIcon name="logout" />Keluar
+            </button>
         </dialog>
 
         <template v-if="flowers">
@@ -160,5 +200,13 @@ const isActive = (href: string) => page.url.split(/[?#]/)[0].startsWith(href);
         </template>
         <main class="relative flex-1"><slot /></main>
         <SiteFooter :bar-only="footer === 'bar'" :open-links="openLinks" class="relative print:hidden" />
+
+        <LoginPopup v-if="shown === 'masuk' && !user" @close="popup.close" />
+        <ContactPopup
+            v-else-if="shown === 'hubungi' || shown === 'bantuan'"
+            :help="shown === 'bantuan'"
+            @close="popup.close"
+        />
+        <LogoutDialog v-else-if="shown === 'keluar' && isStudent" href="/logout" @close="popup.close" />
     </div>
 </template>
