@@ -1,7 +1,14 @@
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { useListQuery } from '@/hooks/use-list-query';
-import { archiveContent, bulkRemove, bulkSummary, duplicateContent, reviseContent } from '@/repository/content/action';
+import {
+    archiveContent,
+    bulkRemove,
+    bulkSummary,
+    duplicateContent,
+    reviseContent,
+    unarchiveContent,
+} from '@/repository/content/action';
 import type { BulkSummary, ContentRow } from '@/repository/content/dto';
 import type { ApiResult, RowAction } from '@/types';
 
@@ -10,6 +17,7 @@ export function useControllerContent(filters: Record<string, string>) {
     const selected = ref<number[]>([]);
     const problems = ref<string[]>([]);
     const archiving = ref<ContentRow | null>(null);
+    const removing = ref<number[]>([]);
     const removal = ref<BulkSummary | null>(null);
 
     function refresh(result: ApiResult) {
@@ -31,8 +39,9 @@ export function useControllerContent(filters: Record<string, string>) {
         router.visit(`/admin/contents/${row.id}/questions`);
     }
 
-    async function askRemoval() {
-        const result = await bulkSummary(selected.value);
+    async function askRemoval(ids: number[]) {
+        removing.value = ids;
+        const result = await bulkSummary(ids);
         problems.value = result.problems;
         removal.value = result.data ?? null;
     }
@@ -40,8 +49,14 @@ export function useControllerContent(filters: Record<string, string>) {
     function actions(row: ContentRow): RowAction[] {
         const preview = { label: 'Preview', icon: 'eye', run: () => router.visit(`/admin/contents/${row.id}/preview`) };
         const duplicate = { label: 'Duplikat', icon: 'copy', run: () => void duplicateContent(row.id).then(refresh) };
+        const remove = { label: 'Hapus', icon: 'delete', danger: true, run: () => void askRemoval([row.id]) };
         if (row.status === 'archived') {
-            return [preview, duplicate];
+            return [
+                { label: 'Batal arsip', icon: 'unarchive', run: () => void unarchiveContent(row.id).then(refresh) },
+                preview,
+                duplicate,
+                remove,
+            ];
         }
         return [
             {
@@ -52,6 +67,7 @@ export function useControllerContent(filters: Record<string, string>) {
             preview,
             duplicate,
             { label: 'Arsipkan', icon: 'archive', danger: true, run: () => (archiving.value = row) },
+            remove,
         ];
     }
 
@@ -72,6 +88,6 @@ export function useControllerContent(filters: Record<string, string>) {
         askRemoval,
         done,
         archive: () => archiveContent(archiving.value?.id ?? 0),
-        remove: (reason: string) => bulkRemove(selected.value, reason),
+        remove: (reason: string) => bulkRemove(removing.value, reason),
     };
 }

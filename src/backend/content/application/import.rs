@@ -1,10 +1,13 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::backend::content::domain::{
     AnswerOption, Difficulty, Question, QuestionKind, Statement, SubtestType, parse_number,
 };
 
-pub const HEADERS: [&str; 15] = [
+/// `gambar` boleh tidak ada, supaya file dari template lama tetap terbaca.
+pub const HEADERS: [&str; 16] = [
     "subtes",
     "tipe",
     "topik",
@@ -20,12 +23,20 @@ pub const HEADERS: [&str; 15] = [
     "toleransi",
     "pembahasan",
     "trik_cepat",
+    "gambar",
 ];
+const IMAGE: usize = 15;
 pub const MAX_ROWS: usize = 500;
 
 /// Isi lembar pertama tanpa baris judul. Nomor baris mengikuti Excel supaya mudah dicari.
 pub struct QuestionSheet {
     pub rows: Vec<(u32, Vec<String>)>,
+}
+
+/// File yang diunggah. `images` hanya terisi bila asalnya ZIP, dengan nama file huruf kecil sebagai kunci.
+pub struct ImportFile {
+    pub sheet: QuestionSheet,
+    pub images: BTreeMap<String, Vec<u8>>,
 }
 
 /// Satu baris sebagai teks. Disimpan di batch, lalu diurai lagi saat dikonfirmasi.
@@ -48,12 +59,25 @@ pub struct ImportPreview {
     pub batch_id: u64,
     pub valid: usize,
     pub invalid: usize,
+    /// Jumlah gambar yang dipakai soal.
+    pub images: usize,
+    pub unused_images: Vec<String>,
     pub rows: Vec<ImportRow>,
 }
 
 impl ParsedQuestion {
     fn cell(&self, index: usize) -> &str {
         self.cells.get(index).map(|c| c.trim()).unwrap_or_default()
+    }
+
+    /// Sebelum disimpan berisi nama file di dalam ZIP, sesudahnya path di penyimpanan.
+    pub fn image(&self) -> Option<&str> {
+        Some(self.cell(IMAGE)).filter(|name| !name.is_empty())
+    }
+
+    pub fn set_image(&mut self, path: String) {
+        self.cells.resize(HEADERS.len(), String::new());
+        self.cells[IMAGE] = path;
     }
 
     pub fn build(&self) -> Result<(SubtestType, Question), Vec<String>> {
@@ -83,7 +107,7 @@ impl ParsedQuestion {
             body: self.cell(5).to_string(),
             explanation: self.cell(13).to_string(),
             quick_trick: Some(self.cell(14).to_string()).filter(|t| !t.is_empty()),
-            image_path: None,
+            image_path: self.image().map(str::to_string),
             options: vec![],
             statements: vec![],
             numeric_answer: None,
@@ -131,13 +155,14 @@ impl ParsedQuestion {
     }
 }
 
-/// Urai seluruh lembar. Subtes yang tidak ada di konten ikut dilaporkan sebagai masalah.
-pub fn parse_rows(sheet: QuestionSheet, allowed: &[SubtestType]) -> (ImportPreview, Vec<ParsedQuestion>) {
-    let mut rows = Vec::with_capacity(sheet.rows.len());
+/// Urai seluruh lembar. Subtes yang tidak ada di konten dan gambar yang tidak ada di ZIP ikut dilaporkan.
+pub fn parse_rows(file: &ImportFile, allowed: &[SubtestType]) -> (ImportPreview, Vec<ParsedQuestion>) {
+    let mut rows = Vec::with_capacity(file.sheet.rows.len());
     let mut accepted = Vec::new();
-    for (number, cells) in sheet.rows {
-        let parsed = ParsedQuestion { cells };
-        let problems = match parsed.build() {
+    let mut used = BTreeSet::new();
+    for (number, cells) in &file.sheet.rows {
+        let parsed = ParsedQuestion { cells: cells.clone() };
+        let mut problems = match parsed.build() {
             Ok((subtest, _)) if !allowed.contains(&subtest) => {
                 vec![format!(
                     "konten ini tidak punya subtes {}",
@@ -147,8 +172,18 @@ pub fn parse_rows(sheet: QuestionSheet, allowed: &[SubtestType]) -> (ImportPrevi
             Ok(_) => vec![],
             Err(problems) => problems,
         };
+        if let Some(name) = parsed.image() {
+            let key = name.to_lowercase();
+            if file.images.contains_key(&key) {
+                used.insert(key);
+            } else if file.images.is_empty() {
+                problems.push(format!("gambar {name} hanya bisa diimport lewat ZIP"));
+            } else {
+                problems.push(format!("gambar {name} tidak ada di dalam ZIP"));
+            }
+        }
         rows.push(ImportRow {
-            row: number,
+            row: *number,
             subtest: parsed.cell(0).to_string(),
             body: parsed.cell(5).chars().take(120).collect(),
             kind: parsed.cell(1).to_string(),
@@ -162,6 +197,13 @@ pub fn parse_rows(sheet: QuestionSheet, allowed: &[SubtestType]) -> (ImportPrevi
         batch_id: 0,
         valid: accepted.len(),
         invalid: rows.len() - accepted.len(),
+        images: used.len(),
+        unused_images: file
+            .images
+            .keys()
+            .filter(|name| !used.contains(*name))
+            .cloned()
+            .collect(),
         rows,
     };
     (preview, accepted)
@@ -170,6 +212,13 @@ pub fn parse_rows(sheet: QuestionSheet, allowed: &[SubtestType]) -> (ImportPrevi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn file(rows: Vec<(u32, Vec<String>)>) -> ImportFile {
+        ImportFile {
+            sheet: QuestionSheet { rows },
+            images: BTreeMap::new(),
+        }
+    }
 
     fn row(kind: &str, options: [&str; 5], key: &str) -> Vec<String> {
         let mut cells = vec!["PU", kind, "Logika", "", "", "Pertanyaan"];
@@ -180,28 +229,24 @@ mod tests {
 
     #[test]
     fn empat_tipe_soal_terbaca() {
-        let sheet = QuestionSheet {
-            rows: vec![
-                (2, row("pg", ["a", "b", "c", "d", "e"], "B")),
-                (3, row("majemuk", ["a", "b", "c", "", ""], "A,C")),
-                (4, row("benar_salah", ["x", "y", "z", "", ""], "B,S,B")),
-                (5, row("isian_angka", [""; 5], "12,5")),
-            ],
-        };
-        let (preview, accepted) = parse_rows(sheet, &[SubtestType::Pu]);
+        let sheet = file(vec![
+            (2, row("pg", ["a", "b", "c", "d", "e"], "B")),
+            (3, row("majemuk", ["a", "b", "c", "", ""], "A,C")),
+            (4, row("benar_salah", ["x", "y", "z", "", ""], "B,S,B")),
+            (5, row("isian_angka", [""; 5], "12,5")),
+        ]);
+        let (preview, accepted) = parse_rows(&sheet, &[SubtestType::Pu]);
         assert_eq!((preview.valid, preview.invalid), (4, 0));
         assert_eq!(accepted[2].build().unwrap().1.key_text(), "B,S,B");
     }
 
     #[test]
     fn baris_salah_dilaporkan_dengan_nomornya() {
-        let sheet = QuestionSheet {
-            rows: vec![
-                (7, row("pg", ["a", "b", "", "", ""], "E")),
-                (8, row("esai", [""; 5], "")),
-            ],
-        };
-        let (preview, accepted) = parse_rows(sheet, &[SubtestType::Pu]);
+        let sheet = file(vec![
+            (7, row("pg", ["a", "b", "", "", ""], "E")),
+            (8, row("esai", [""; 5], "")),
+        ]);
+        let (preview, accepted) = parse_rows(&sheet, &[SubtestType::Pu]);
         assert!(accepted.is_empty());
         assert_eq!(preview.rows[0].row, 7);
         assert!(!preview.rows[1].problems.is_empty());
@@ -209,9 +254,7 @@ mod tests {
 
     #[test]
     fn subtes_di_luar_konten_ditolak() {
-        let sheet = QuestionSheet {
-            rows: vec![(2, row("pg", ["a", "b", "", "", ""], "A"))],
-        };
-        assert_eq!(parse_rows(sheet, &[SubtestType::Pm]).0.invalid, 1);
+        let sheet = file(vec![(2, row("pg", ["a", "b", "", "", ""], "A"))]);
+        assert_eq!(parse_rows(&sheet, &[SubtestType::Pm]).0.invalid, 1);
     }
 }

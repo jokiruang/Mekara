@@ -424,7 +424,20 @@ impl ContentRepository for PgContentRepository {
         Ok(())
     }
 
+    async fn unarchive(&self, id: u64) -> Result<(), AppError> {
+        db::query!(
+            "UPDATE contents SET status = CASE WHEN current_version_id IS NULL THEN 'draft' ELSE 'ready' END,
+                updated_at = now() WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        Ok(())
+    }
+
     async fn delete(&self, id: u64) -> Result<(), AppError> {
+        db::query!("DELETE FROM product_items WHERE content_id = {id}")
+            .delete()
+            .await?;
         db::query!("DELETE FROM contents WHERE id = {id}").delete().await?;
         Ok(())
     }
@@ -432,12 +445,20 @@ impl ContentRepository for PgContentRepository {
     async fn usage(&self, ids: &[u64]) -> Result<Vec<ContentUsage>, AppError> {
         let ids = ids.to_vec();
         let rows = db::query!(
-            "SELECT COALESCE(json_agg(json_build_object('id', c.id, 'title', c.title, 'deletable',
-                c.status = 'draft' AND c.current_version_id IS NULL
-                AND NOT EXISTS (SELECT 1 FROM product_items x WHERE x.content_id = c.id)
-                AND NOT EXISTS (SELECT 1 FROM entitlements x WHERE x.content_id = c.id)
-                AND NOT EXISTS (SELECT 1 FROM attempts x WHERE x.content_id = c.id)) ORDER BY c.id), '[]')
-             FROM contents c WHERE c.id IN ({...ids}) AND c.status <> 'archived'"
+            "SELECT COALESCE(json_agg(json_build_object('id', c.id, 'title', c.title, 'archived', c.status = 'archived',
+                'deletable', u.reason IS NULL, 'reason', COALESCE(u.reason, '')) ORDER BY c.id), '[]')
+             FROM contents c CROSS JOIN LATERAL (SELECT CASE
+                WHEN EXISTS (SELECT 1 FROM attempts x WHERE x.content_id = c.id) THEN 'sudah dikerjakan siswa'
+                WHEN EXISTS (SELECT 1 FROM entitlements x WHERE x.content_id = c.id) THEN 'sudah dimiliki siswa'
+                ELSE (SELECT CASE WHEN p.status = 'published' THEN 'masih dijual di produk ' || p.name
+                        ELSE 'produk ' || p.name || ' sudah punya pesanan atau klaim' END
+                    FROM product_items i JOIN products p ON p.id = i.product_id
+                    WHERE i.content_id = c.id AND (p.status = 'published'
+                        OR EXISTS (SELECT 1 FROM orders o WHERE o.product_id = p.id)
+                        OR EXISTS (SELECT 1 FROM free_trial_claims f WHERE f.product_id = p.id)
+                        OR EXISTS (SELECT 1 FROM entitlements e WHERE e.product_id = p.id)) LIMIT 1)
+                END AS reason) u
+             WHERE c.id IN ({...ids})"
         )
         .scalar::<Value>()
         .await?;

@@ -1,8 +1,9 @@
 mod support;
 
-use laravel::db;
+use laravel::http::client::Attachment;
 use laravel::testing::prelude::*;
-use support::{internal_session, user_with_role};
+use laravel::{db, storage};
+use support::{grant, internal_session, product, ready_content, student, user_with_role};
 
 fn draft() -> serde_json::Value {
     json!({
@@ -96,41 +97,120 @@ async fn draft_ready_lalu_revisi_tidak_mengubah_versi_lama(app: Application) {
 }
 
 #[laravel::test]
-async fn bulk_menghapus_draft_dan_mengarsipkan_yang_siap(app: Application) {
+async fn konten_dihapus_kecuali_sudah_dipakai_siswa(app: Application) {
     let admin = user_with_role("admin").await;
-    let mut ids = vec![];
-    for _ in 0..2 {
+    let siswa = student().await;
+    let bulk = async |ids: &[u64]| -> serde_json::Value {
         let response = app
-            .post("/admin/api/contents")
-            .json(draft())
+            .post("/admin/api/contents/bulk")
+            .json(json!({ "ids": ids, "reason": "bersih-bersih" }))
             .acting_as(&admin)
             .with_session(internal_session())
             .await;
-        let body: serde_json::Value = response.json();
-        ids.push(body["id"].as_u64().unwrap());
-    }
-    let ready = ids[1];
-    db::query!("UPDATE contents SET status = 'ready', current_version_id = draft_version_id, draft_version_id = NULL WHERE id = {ready}")
+        response.json()
+    };
+    let (unused, unsold, on_sale, owned) = (
+        ready_content("latihan", &["pu"]).await,
+        ready_content("latihan", &["pu"]).await,
+        ready_content("latihan", &["pu"]).await,
+        ready_content("latihan", &["pu"]).await,
+    );
+    let withdrawn = product(7000, &[unsold]).await;
+    product(7000, &[on_sale]).await;
+    db::query!("UPDATE products SET status = 'unpublished' WHERE id = {withdrawn}")
         .update()
         .await
         .unwrap();
+    grant(siswa.id, owned).await;
 
-    let response = app
-        .post("/admin/api/contents/bulk")
-        .json(json!({ "ids": ids, "reason": "bersih-bersih" }))
+    let body = bulk(&[unused, unsold, on_sale, owned]).await;
+    assert_eq!(body["ok"], true, "{body}");
+    for id in [unused, unsold] {
+        app.assert_database_missing("contents", json!({ "id": id })).await;
+        app.assert_database_has(
+            "activity_logs",
+            json!({ "action": "content.delete", "subject_id": id.to_string() }),
+        )
+        .await;
+    }
+    for id in [on_sale, owned] {
+        app.assert_database_has("contents", json!({ "id": id, "status": "archived" }))
+            .await;
+    }
+    // Arsip yang masih dimiliki siswa tidak berpura-pura terhapus.
+    assert_eq!(bulk(&[owned]).await["ok"], false);
+}
+
+#[laravel::test]
+async fn arsip_bisa_dibatalkan(app: Application) {
+    let superadmin = user_with_role("SuperAdmin").await;
+    let content = ready_content("latihan", &["pu"]).await;
+    let product = product(7000, &[content]).await;
+    let post = async |path: String| -> bool {
+        let response = app
+            .post(path.as_str())
+            .json(json!({}))
+            .acting_as(&superadmin)
+            .with_session(internal_session())
+            .await;
+        let body: serde_json::Value = response.json();
+        body["ok"] == true
+    };
+    for (base, table, id, restored) in [
+        ("/admin/api/contents", "contents", content, "ready"),
+        ("/admin/superadmin/api/products", "products", product, "unpublished"),
+    ] {
+        assert!(!post(format!("{base}/{id}/unarchive")).await);
+        assert!(post(format!("{base}/{id}/archive")).await);
+        assert!(post(format!("{base}/{id}/unarchive")).await);
+        app.assert_database_has(table, json!({ "id": id, "status": restored }))
+            .await;
+    }
+}
+
+#[laravel::test]
+async fn import_zip_memasang_gambar_ke_soal(app: Application) {
+    let _storage = storage::fake("local").unwrap();
+    let admin = user_with_role("admin").await;
+    let created = app
+        .post("/admin/api/contents")
+        .json(json!({
+            "title": "TO", "category": "latihan", "internal_note": "", "transition_seconds": 0,
+            "sections": [
+                { "id": null, "subtest": "pu", "question_target": 3, "duration_minutes": 10 },
+                { "id": null, "subtest": "pk", "question_target": 1, "duration_minutes": 10 },
+            ],
+        }))
         .acting_as(&admin)
         .with_session(internal_session())
         .await;
-    let body: serde_json::Value = response.json();
-    assert_eq!(body["ok"], true, "{body}");
-    app.assert_database_missing("contents", json!({ "id": ids[0] })).await;
-    app.assert_database_has("contents", json!({ "id": ready, "status": "archived" }))
+    let id = created.json()["id"].as_u64().unwrap();
+    let template = app
+        .get("/admin/api/imports/template-zip")
+        .acting_as(&admin)
+        .with_session(internal_session())
         .await;
-    app.assert_database_has(
-        "activity_logs",
-        json!({ "action": "content.delete", "subject_id": ids[0].to_string() }),
-    )
-    .await;
+    let preview = app
+        .post(format!("/admin/api/contents/{id}/imports").as_str())
+        .attach("file", Attachment::from_data(template.bytes().to_vec(), "soal.zip"))
+        .acting_as(&admin)
+        .with_session(internal_session())
+        .await;
+    let preview: serde_json::Value = preview.json();
+    assert_eq!(preview["data"]["valid"], 4, "{preview}");
+    assert_eq!(preview["data"]["images"], 1);
+    let batch = &preview["data"]["batch_id"];
+    app.post(format!("/admin/api/imports/{batch}/confirm").as_str())
+        .json(json!({}))
+        .acting_as(&admin)
+        .with_session(internal_session())
+        .await
+        .assert_ok();
+    let attached = db::query!("SELECT count(*) FROM questions q JOIN media m ON m.path = q.image_path")
+        .scalar::<i64>()
+        .await
+        .unwrap();
+    assert_eq!(attached, Some(1));
 }
 
 #[laravel::test]

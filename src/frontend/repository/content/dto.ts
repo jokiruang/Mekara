@@ -90,12 +90,16 @@ export interface ImportPreview {
     batch_id: number;
     valid: number;
     invalid: number;
+    images: number;
+    unused_images: string[];
     rows: ImportRow[];
 }
 
 export interface BulkSummary {
     deletable: string[];
     archivable: string[];
+    /** Sudah diarsipkan dan tidak bisa dihapus. */
+    kept: string[];
 }
 
 export interface PreviewContent {

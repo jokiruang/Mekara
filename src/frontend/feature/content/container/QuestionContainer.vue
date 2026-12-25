@@ -25,6 +25,7 @@ const {
     dirty,
     save,
     open,
+    next,
     openSection,
     remove,
     attach,
@@ -32,7 +33,10 @@ const {
 } = useControllerQuestion(props.content);
 
 const importing = ref(false);
+// Konten subtes hanya punya satu subtes, jadi nomor berikutnya selalu tampil dan tombol tambah tidak perlu.
+const single = props.content.category === 'subtes';
 const active = 'border-blue-600 bg-blue-50';
+const number = (index: number) => String(index + 1).padStart(2, '0');
 const idle = 'border-gray-100 hover:bg-gray-50';
 </script>
 
@@ -47,7 +51,7 @@ const idle = 'border-gray-100 hover:bg-gray-50';
         <BaseButton variant="outline" icon="eye" @click="router.visit(`/admin/contents/${content.id}/preview`)"
             >Preview</BaseButton
         >
-        <BaseButton variant="outline" icon="upload" @click="importing = true">Import</BaseButton>
+        <BaseButton variant="outline" icon="download" @click="importing = true">Import</BaseButton>
         <BaseButton icon="check" @click="publish">Tandai Siap</BaseButton>
     </PageTitle>
     <section class="card flex flex-col gap-6">
@@ -77,15 +81,29 @@ const idle = 'border-gray-100 hover:bg-gray-50';
                 type="button"
                 class="relative size-11 rounded-lg border font-medium"
                 :class="slot.id === questionId ? active : idle"
+                :aria-current="slot.id === questionId"
                 :aria-label="`Soal ${index + 1}${slot.complete ? '' : ', belum lengkap'}`"
                 @click="open(slot.id)"
             >
-                {{ String(index + 1).padStart(2, '0') }}
+                {{ number(index) }}
                 <span v-if="!slot.complete" class="absolute top-1 right-1 size-1.5 rounded-full bg-red-400" />
             </button>
             <button
+                v-if="questionId === null || single"
+                type="button"
+                class="size-11 rounded-lg border border-dashed font-medium"
+                :class="questionId === null ? active : 'border-gray-200 text-gray-400 hover:bg-gray-50'"
+                :aria-current="questionId === null"
+                :aria-label="`Soal ${section.questions.length + 1}, baru`"
+                @click="questionId !== null && open(null)"
+            >
+                {{ number(section.questions.length) }}
+            </button>
+            <button
+                v-if="!single"
                 type="button"
                 aria-label="Tambah soal"
+                title="Tambah soal"
                 class="flex size-11 items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700"
                 @click="open(null)"
             >
@@ -93,18 +111,21 @@ const idle = 'border-gray-100 hover:bg-gray-50';
             </button>
         </div>
         <p class="text-xs text-gray-400">
-            {{ questionId ? `Soal ${position + 1}` : 'Soal baru' }} · {{ section.questions.length }} dari target
-            {{ section.question_target }} soal
+            Soal {{ questionId ? position + 1 : `${section.questions.length + 1} (baru)` }} ·
+            {{ section.questions.length }} dari target {{ section.question_target }} soal
         </p>
         <p v-if="loading" class="py-20 text-center text-gray-400">Memuat soal...</p>
         <form v-else class="flex flex-col gap-6" @submit.prevent="save">
             <QuestionForm v-model="question" :uploading="uploading" @attach="attach" />
             <ProblemList :problems="problems" />
-            <div class="flex gap-4">
+            <div class="flex flex-wrap gap-4">
                 <BaseButton variant="outline" icon="delete" @click="remove">{{
                     questionId ? 'Hapus Soal' : 'Bersihkan'
                 }}</BaseButton>
-                <BaseButton type="submit" icon="save" :busy="saving">Simpan</BaseButton>
+                <BaseButton type="submit" variant="outline" icon="save" :busy="saving">Simpan</BaseButton>
+                <BaseButton icon="chevron-right" :disabled="saving || (questionId === null && !dirty)" @click="next"
+                    >Simpan &amp; Lanjut</BaseButton
+                >
             </div>
         </form>
     </section>

@@ -1,4 +1,6 @@
-use super::import::{ImportPreview, QuestionSheet, parse_rows};
+use std::collections::HashMap;
+
+use super::import::{ImportFile, ImportPreview, parse_rows};
 use super::ports::{BulkSummary, ContentRepository, ContentUsage, MediaLibrary};
 use crate::backend::content::domain::{Category, Content, ContentError, ContentStatus, Question, Section};
 use crate::shared::AppError;
@@ -108,19 +110,31 @@ impl<'a, R: ContentRepository, M: MediaLibrary> ContentService<'a, R, M> {
         self.repo.archive(id).await
     }
 
+    pub async fn unarchive(&self, id: u64) -> Result<(), AppError> {
+        if self.repo.lock(id).await?.status != ContentStatus::Archived {
+            return Err(AppError::invalid("Konten ini tidak sedang diarsipkan."));
+        }
+        self.repo.unarchive(id).await
+    }
+
     pub async fn bulk_summary(&self, ids: &[u64]) -> Result<BulkSummary, AppError> {
         let mut summary = BulkSummary::default();
         for usage in self.repo.usage(ids).await? {
             if usage.deletable {
                 summary.deletable.push(usage.title);
             } else {
-                summary.archivable.push(usage.title);
+                let line = format!("{} ({})", usage.title, usage.reason);
+                if usage.archived {
+                    summary.kept.push(line);
+                } else {
+                    summary.archivable.push(line);
+                }
             }
         }
         Ok(summary)
     }
 
-    /// Yang belum pernah dipakai dihapus, sisanya diarsipkan. Statusnya dicek ulang setelah dikunci.
+    /// Yang belum pernah dipakai siswa dihapus, sisanya diarsipkan. Pemakaiannya dicek ulang setelah dikunci.
     pub async fn bulk_remove(&self, ids: &[u64]) -> Result<Vec<ContentUsage>, AppError> {
         let mut ids = ids.to_vec();
         ids.sort_unstable();
@@ -128,7 +142,11 @@ impl<'a, R: ContentRepository, M: MediaLibrary> ContentService<'a, R, M> {
         for id in &ids {
             self.repo.lock(*id).await?;
         }
-        let usages = self.repo.usage(&ids).await?;
+        let mut usages = self.repo.usage(&ids).await?;
+        usages.retain(|usage| usage.deletable || !usage.archived);
+        if usages.is_empty() {
+            return Err(AppError::invalid("Konten ini sudah diarsipkan dan tidak bisa dihapus."));
+        }
         for usage in &usages {
             if usage.deletable {
                 self.repo.delete(usage.id).await?;
@@ -143,13 +161,26 @@ impl<'a, R: ContentRepository, M: MediaLibrary> ContentService<'a, R, M> {
         &self,
         content_id: u64,
         file_name: &str,
-        sheet: QuestionSheet,
+        mut file: ImportFile,
         by: u64,
     ) -> Result<ImportPreview, AppError> {
         let content = self.repo.find(content_id).await?;
         content.ensure_editable()?;
         let allowed: Vec<_> = content.sections.iter().map(|s| s.subtest).collect();
-        let (mut preview, questions) = parse_rows(sheet, &allowed);
+        let (mut preview, mut questions) = parse_rows(&file, &allowed);
+        // File yang masih bermasalah tidak bisa dikonfirmasi, jadi gambarnya belum perlu disimpan.
+        if preview.invalid == 0 {
+            let mut stored: HashMap<String, String> = HashMap::new();
+            for question in &mut questions {
+                let Some(name) = question.image().map(str::to_lowercase) else {
+                    continue;
+                };
+                if let Some(bytes) = file.images.remove(&name) {
+                    stored.insert(name.clone(), self.media.store(bytes, by).await?);
+                }
+                question.set_image(stored.get(&name).cloned().ok_or(AppError::NotFound)?);
+            }
+        }
         preview.batch_id = self
             .repo
             .save_import(content_id, file_name, &preview, &questions, by)

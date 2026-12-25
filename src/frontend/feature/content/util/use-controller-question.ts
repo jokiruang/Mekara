@@ -85,6 +85,14 @@ export function useControllerQuestion(content: EditorContent) {
         }
     }
 
+    /** Soal berikutnya, atau soal baru bila yang dibuka sudah yang terakhir. */
+    async function next() {
+        if (await save()) {
+            const index = position.value;
+            await open(index < 0 ? null : (section.value.questions[index + 1]?.id ?? null));
+        }
+    }
+
     async function openSection(index: number) {
         if (!(await save())) {
             return;
@@ -171,6 +179,7 @@ export function useControllerQuestion(content: EditorContent) {
         dirty,
         save,
         open,
+        next,
         openSection,
         remove,
         attach,

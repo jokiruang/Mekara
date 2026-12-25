@@ -60,7 +60,7 @@ function show(index: number) {
         title="Transactions"
         subtitle="Pusat transaksi, snapshot harga, status pembayaran, hak akses, dan struk."
     >
-        <BaseButton variant="outline" icon="upload" @click="importing = true">Import Biaya</BaseButton>
+        <BaseButton variant="outline" icon="download" @click="importing = true">Import Biaya</BaseButton>
         <ExportButton kind="transactions" :filters="query" />
     </PageTitle>
     <ReTable :columns="transactionColumns" :rows="transactions" empty="Belum ada transaksi yang cocok." @page="goTo">
