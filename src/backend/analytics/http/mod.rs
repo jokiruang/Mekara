@@ -1,5 +1,6 @@
 mod export;
 
+use laravel::head::Head;
 use laravel::http::middleware::Throttle;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -11,9 +12,13 @@ use crate::shared::http::or_abort;
 
 /// Dipasang di dalam grup `/admin/superadmin`.
 pub fn routes(route: &mut Router) {
-    route.get("/", dashboard);
-    route.get("/business", business);
-    route.get("/marketing", marketing);
+    route.get("/", dashboard).with_head(Head::new().title("Dashboard"));
+    route
+        .get("/business", business)
+        .with_head(Head::new().title("Business Analytics"));
+    route
+        .get("/marketing", marketing)
+        .with_head(Head::new().title("Marketing Analytics"));
     route
         .post("/api/exports", export::request)
         .middleware(Throttle::per_minute(5).bucket("export"));
