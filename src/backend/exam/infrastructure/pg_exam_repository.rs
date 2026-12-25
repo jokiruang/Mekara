@@ -203,7 +203,7 @@ impl ExamRepository for PgExamRepository {
             "WITH room AS (
                 SELECT a.id, s.section_id FROM attempts a
                 JOIN attempt_sections s ON s.attempt_id = a.id AND s.status = 'active'
-                    AND now() >= s.starts_at AND now() <= s.deadline_at + make_interval(secs => {GRACE_SECS}::bigint)
+                    AND clock_timestamp() >= s.starts_at AND clock_timestamp() <= s.deadline_at + make_interval(secs => {GRACE_SECS}::bigint)
                 WHERE a.id = {id} AND a.user_id = {user_id} AND a.device_token = {token} AND a.status = 'active'
                 FOR SHARE OF a
             ), saved AS (
