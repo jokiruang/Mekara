@@ -38,8 +38,8 @@ function done() {
             <StatusPill :tone="comingSoon ? 'yellow' : 'blue'">{{ comingSoon ? 'Menyala' : 'Mati' }}</StatusPill>
         </div>
         <p class="text-gray-600">
-            Saat menyala, halaman siswa diganti halaman Proses Pengembangan. Teksnya sudah tetap. Halaman Tentang
-            Mekara, Hubungi Kami, dan panel ini tetap terbuka. Kalau Maintenance Mode juga menyala, yang tampil halaman
+            Saat menyala, halaman siswa diganti halaman Proses Pengembangan. Teksnya sudah tetap. Halaman Tentang Mekara
+            dan panel ini tetap terbuka, tanpa menu situs. Kalau Maintenance Mode juga menyala, yang tampil halaman
             maintenance.
         </p>
         <div class="flex flex-wrap items-center justify-end gap-4">

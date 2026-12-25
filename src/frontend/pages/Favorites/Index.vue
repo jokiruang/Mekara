@@ -8,5 +8,5 @@ defineProps<{ products: StoreProduct[]; groups: { title: string; questions: Revi
 </script>
 
 <template>
-    <StudentLayout title="Favorit"><FavoriteContainer :products="products" :groups="groups" /></StudentLayout>
+    <StudentLayout><FavoriteContainer :products="products" :groups="groups" /></StudentLayout>
 </template>

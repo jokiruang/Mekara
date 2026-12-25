@@ -7,7 +7,5 @@ defineProps<{ title: string; sections: ReviewSection[]; back: string }>();
 </script>
 
 <template>
-    <StudentLayout :title="`Materi ${title}`"
-        ><MaterialContainer :title="title" :sections="sections" :back="back"
-    /></StudentLayout>
+    <StudentLayout><MaterialContainer :title="title" :sections="sections" :back="back" /></StudentLayout>
 </template>

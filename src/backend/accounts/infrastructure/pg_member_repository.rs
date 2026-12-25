@@ -158,9 +158,9 @@ impl MemberRepository for PgMemberRepository {
         Ok(())
     }
 
-    async fn onboard(&self, id: u64, source: &str, note: &str) -> Result<(), AppError> {
+    async fn onboard(&self, id: u64, source: &str) -> Result<(), AppError> {
         db::query!(
-            "UPDATE users SET referral_source = {source}, referral_note = NULLIF({note}::text, ''), onboarded_at = now()
+            "UPDATE users SET referral_source = {source}, onboarded_at = now()
              WHERE id = {id} AND onboarded_at IS NULL"
         )
         .update()

@@ -7,5 +7,5 @@ defineProps<{ order: StudentOrder }>();
 </script>
 
 <template>
-    <StudentLayout :title="order.invoice" flowers><OrderContainer :key="order.id" :order="order" /></StudentLayout>
+    <StudentLayout flowers><OrderContainer :key="order.id" :order="order" /></StudentLayout>
 </template>

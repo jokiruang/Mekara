@@ -7,5 +7,5 @@ defineProps<{ product: { id: number; name: string }; claim: StudentClaim | null 
 </script>
 
 <template>
-    <StudentLayout title="Klaim Gratis"><ClaimFormContainer :product="product" :claim="claim" /></StudentLayout>
+    <StudentLayout><ClaimFormContainer :product="product" :claim="claim" /></StudentLayout>
 </template>

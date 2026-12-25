@@ -96,7 +96,7 @@ pub struct TrackerSection {
     pub valid: i64,
 }
 
-/// Kabar singkat di dashboard: klaim, pembayaran, dan perubahan akses 14 hari terakhir.
+/// Kabar singkat di Paket Saya: klaim, pembayaran, dan perubahan akses 14 hari terakhir.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Notice {
     pub kind: String,

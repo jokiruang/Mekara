@@ -36,7 +36,11 @@ const free = computed(() => props.products.find((product) => product.price_idr =
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-4">
-                    <NeoButton :href="free ? `/catalog/${free.id}` : '/login'" variant="yellow" icon="play" class="w-40"
+                    <NeoButton
+                        :href="free ? `/catalog/${free.id}` : '/catalog'"
+                        variant="yellow"
+                        icon="play"
+                        class="w-40"
                         >Mulai gratis</NeoButton
                     >
                     <NeoButton href="/catalog" variant="white" icon="shopping-bag" class="w-40 px-3!"

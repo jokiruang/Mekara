@@ -11,7 +11,7 @@ pub async fn login() -> Page {
 
 #[laravel::auth::page(home)]
 pub async fn show(Authenticated(user): Authenticated<User>) -> Redirect {
-    Redirect::to(if user.role == "user" { "/dashboard" } else { "/admin" })
+    Redirect::to(if user.role == "user" { "/my-tryouts" } else { "/admin" })
 }
 
 /// Halaman pertama setelah login: Superadmin ke dashboard, Admin ke Bank Soal.

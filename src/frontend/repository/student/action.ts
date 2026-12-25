@@ -8,7 +8,6 @@ export interface ProfileInput {
 
 export interface OnboardingInput extends ProfileInput {
     source: string;
-    note: string;
 }
 
 export const saveOnboarding = (input: OnboardingInput) => post('/api/onboarding', input);

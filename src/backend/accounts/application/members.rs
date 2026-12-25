@@ -83,5 +83,5 @@ pub trait MemberRepository: Send + Sync {
     fn end_sessions(&self, id: u64) -> impl Future<Output = Result<(), AppError>> + Send;
     fn save_profile(&self, id: u64, profile: &Profile<'_>) -> impl Future<Output = Result<(), AppError>> + Send;
     /// Sumber hanya disimpan sekali, pada onboarding pertama.
-    fn onboard(&self, id: u64, source: &str, note: &str) -> impl Future<Output = Result<(), AppError>> + Send;
+    fn onboard(&self, id: u64, source: &str) -> impl Future<Output = Result<(), AppError>> + Send;
 }

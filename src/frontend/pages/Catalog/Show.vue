@@ -7,7 +7,5 @@ defineProps<{ product: StoreProduct }>();
 </script>
 
 <template>
-    <StudentLayout :title="product.name" footer="full"
-        ><ProductContainer :key="product.id" :product="product"
-    /></StudentLayout>
+    <StudentLayout footer="full"><ProductContainer :key="product.id" :product="product" /></StudentLayout>
 </template>

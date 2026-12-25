@@ -66,12 +66,11 @@ impl<'a, R: MemberRepository> ManageMembers<'a, R> {
         self.members.save_profile(id, profile).await
     }
 
-    pub async fn onboard(&self, id: u64, profile: &Profile<'_>, source: &str, note: &str) -> Result<(), AppError> {
+    pub async fn onboard(&self, id: u64, profile: &Profile<'_>, source: &str) -> Result<(), AppError> {
         if !REFERRAL_SOURCES.contains(&source) {
             return Err(AppError::invalid("Pilih dari mana kamu mengetahui Mekara."));
         }
         self.update_profile(id, profile).await?;
-        let note: String = note.trim().chars().take(150).collect();
-        self.members.onboard(id, source, &note).await
+        self.members.onboard(id, source).await
     }
 }

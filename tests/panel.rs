@@ -51,7 +51,7 @@ async fn semua_halaman_panel_terbuka_sesuai_role(app: Application) {
         let expected = if restricted.contains(path) { 403 } else { 200 };
         open(&admin).await.assert_status(expected);
     }
-    for path in ["/", "/catalog", "/support", "/login"] {
+    for path in ["/", "/catalog", "/info/tentang", "/login"] {
         app.get(path).await.assert_ok();
     }
 }
@@ -148,7 +148,7 @@ async fn akun_dan_undangan(app: Application) {
     .await;
     assert_eq!(suspended["ok"], true);
     let fresh = User::find(siswa.id).await.unwrap().unwrap();
-    app.get("/dashboard").acting_as(&fresh).await.assert_status(403);
+    app.get("/my-tryouts").acting_as(&fresh).await.assert_status(403);
 
     app.get(format!("{base}/users/{}", siswa.id).as_str())
         .acting_as(&superadmin)
@@ -232,14 +232,14 @@ async fn export_butuh_alasan_dan_hanya_sekali_unduh(app: Application) {
 #[laravel::test]
 async fn siswa_baru_wajib_onboarding(app: Application) {
     let user = User::factory().create().await.unwrap();
-    app.get("/dashboard")
+    app.get("/my-tryouts")
         .acting_as(&user)
         .await
         .assert_redirect_to("/onboarding");
-    let body = json!({ "name": "Siswa", "school": "SMA 1", "domicile": "Malang", "source": "teman", "note": "" });
+    let body = json!({ "name": "Siswa", "school": "SMA 1", "domicile": "Malang", "source": "threads" });
     let saved = app.post("/api/onboarding").json(body).acting_as(&user).await;
     assert_eq!(saved.json()["ok"], true);
-    app.assert_database_has("users", json!({ "id": user.id, "referral_source": "teman" }))
+    app.assert_database_has("users", json!({ "id": user.id, "referral_source": "threads" }))
         .await;
 }
 

@@ -7,5 +7,5 @@ defineProps<{ products: StoreProduct[] }>();
 </script>
 
 <template>
-    <StudentLayout title="Katalog Paket Belajar" footer="full"><CatalogContainer :products="products" /></StudentLayout>
+    <StudentLayout footer="full"><CatalogContainer :products="products" /></StudentLayout>
 </template>

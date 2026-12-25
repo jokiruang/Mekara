@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
 import { useTemplateRef } from 'vue';
 import { useSidebar, useSidebarShortcut } from '@/hooks/use-sidebar';
 import AppHeader from './AppHeader.vue';
@@ -23,7 +22,6 @@ useSidebarShortcut(() => {
 </script>
 
 <template>
-    <Head :title="title" />
     <div
         class="min-h-dvh transition-[padding] duration-200 ease-linear"
         :class="collapsed ? 'lg:pl-[76px]' : 'lg:pl-[236px]'"

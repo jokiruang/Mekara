@@ -405,7 +405,7 @@ impl ExamRepository for PgExamRepository {
                     FROM entitlements e JOIN contents c ON c.id = e.content_id
                     WHERE e.user_id = {user_id} AND e.source_type = 'manual' AND e.revoked_at IS NULL
                     UNION ALL
-                    SELECT 'access_revoked', 'Akses ke ' || c.title || ' dicabut.', '/support', e.revoked_at
+                    SELECT 'access_revoked', 'Akses ke ' || c.title || ' dicabut.', '/my-tryouts?popup=bantuan', e.revoked_at
                     FROM entitlements e JOIN contents c ON c.id = e.content_id
                     WHERE e.user_id = {user_id} AND e.revoked_at IS NOT NULL
                 ) n WHERE n.at > now() - interval '14 days' ORDER BY n.at DESC LIMIT 5) t"

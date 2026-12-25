@@ -9,7 +9,7 @@ defineProps<{ lead: string; highlight: string; text: string; openLinks?: string[
 </script>
 
 <template>
-    <StudentLayout :title="lead" footer="full" flowers bare :open-links="openLinks">
+    <StudentLayout footer="full" flowers bare :open-links="openLinks">
         <img
             :src="cone"
             alt=""

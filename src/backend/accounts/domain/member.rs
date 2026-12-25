@@ -1,6 +1,15 @@
 use super::{AccountStatus, Role, User};
 
-pub const REFERRAL_SOURCES: [&str; 6] = ["instagram", "tiktok", "whatsapp", "sekolah", "teman", "lainnya"];
+pub const REFERRAL_SOURCES: [&str; 8] = [
+    "instagram",
+    "tiktok",
+    "whatsapp",
+    "threads",
+    "twitter",
+    "sekolah",
+    "teman",
+    "lainnya",
+];
 
 /// `active_superadmins` dihitung sebelum perubahan.
 pub fn check_admin_change(
