@@ -8,7 +8,7 @@ pub const GRACE_SECS: i64 = 3;
 
 /// Akurasi dalam persen. `None` kalau tidak ada soal yang dinilai.
 pub fn accuracy(correct: i64, valid: i64) -> Option<f64> {
-    (valid > 0).then(|| correct as f64 / valid as f64 * 100.0)
+    (valid > 0).then_some(correct as f64 / valid as f64 * 100.0)
 }
 
 /// Jawaban hanya boleh kosong, teks pendek, atau daftar pendek.
