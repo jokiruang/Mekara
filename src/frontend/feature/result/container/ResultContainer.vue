@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
 import { durasi, persen } from '@/lib/format';
 import { categoryLabel, subtestLabel } from '@/lib/subtest';
@@ -8,10 +9,15 @@ import HighlightTitle from '@/shared/component/HighlightTitle.vue';
 
 const props = defineProps<{ result: ExamResult }>();
 const stats = computed(() => [
-    { label: 'Benar', value: String(props.result.correct) },
-    { label: 'Salah', value: String(props.result.wrong) },
-    { label: 'Kosong', value: String(props.result.blank) },
-    { label: 'Waktu pengerjaan', value: durasi(props.result.seconds) },
+    { label: 'Benar', icon: 'check', tone: 'bg-green-50 text-green-600', value: String(props.result.correct) },
+    { label: 'Salah', icon: 'close', tone: 'bg-red-50 text-red-500', value: String(props.result.wrong) },
+    { label: 'Kosong', icon: 'minus', tone: 'bg-gray-50 text-gray-600', value: String(props.result.blank) },
+    {
+        label: 'Waktu pengerjaan',
+        icon: 'history',
+        tone: 'bg-blue-50 text-blue-600',
+        value: durasi(props.result.seconds),
+    },
 ]);
 </script>
 
@@ -25,9 +31,14 @@ const stats = computed(() => [
             <p class="text-gray-600">Skor merupakan indikator latihan internal, bukan skor resmi UTBK.</p>
         </div>
         <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div v-for="stat in stats" :key="stat.label" class="neo-card p-5">
-                <dt class="text-gray-600">{{ stat.label }}</dt>
-                <dd class="mt-1 text-2xl leading-tight font-semibold">{{ stat.value }}</dd>
+            <div v-for="stat in stats" :key="stat.label" class="neo-card flex items-center gap-4 p-5">
+                <span class="flex size-11 shrink-0 items-center justify-center rounded-lg" :class="stat.tone"
+                    ><AppIcon :name="stat.icon" :size="24"
+                /></span>
+                <div>
+                    <dt class="text-gray-600">{{ stat.label }}</dt>
+                    <dd class="mt-1 text-2xl leading-tight font-semibold">{{ stat.value }}</dd>
+                </div>
             </div>
         </dl>
         <section class="neo-card overflow-x-auto p-6">
