@@ -193,3 +193,71 @@ async fn kuota_lima_percobaan_dan_kunci_antar_tryout(app: Application) {
     app.get("/performance").acting_as(&user).await.assert_ok();
     app.get("/my-tryouts").acting_as(&user).await.assert_ok();
 }
+
+#[laravel::test]
+async fn hasil_lip_dirinci_per_domain(app: Application) {
+    let user = student().await;
+    let content = ready_content("latihan", &["pu", "lip"]).await;
+    let section = db::query!("SELECT max(id) FROM content_sections")
+        .scalar::<u64>()
+        .await
+        .unwrap()
+        .unwrap();
+    db::query!("UPDATE questions SET domain = 'saintek' WHERE section_id = {section}")
+        .update()
+        .await
+        .unwrap();
+    // Saintek: benar, salah, kosong. Soshum: hanya satu soal, dan dibatalkan di akhir.
+    for (position, domain) in [(1, "saintek"), (2, "saintek"), (3, "soshum")] {
+        db::query!(
+            "INSERT INTO questions (section_id, position, kind, body, explanation, numeric_answer, domain)
+             VALUES ({section}, {position}, 'isian_angka', 'soal', 'x', 2, {domain})"
+        )
+        .insert()
+        .await
+        .unwrap();
+    }
+    grant(user.id, content).await;
+    let id = post(
+        &app,
+        &user,
+        "a",
+        "/api/attempts".into(),
+        json!({ "content_id": content }),
+    )
+    .await["id"]
+        .as_u64()
+        .unwrap();
+    let sections = room(&app, &user, "a", id).await["sections"].clone();
+    for (index, answers) in [(0, vec![]), (1, vec!["B", "9", "", "2"])] {
+        let path = |action: &str| format!("/api/attempts/{id}/sections/{}/{action}", sections[index]["id"]);
+        post(&app, &user, "a", path("open"), json!({})).await;
+        let questions = room(&app, &user, "a", id).await["questions"].clone();
+        for (at, value) in answers.into_iter().enumerate() {
+            let saved = answer(&questions[at]["id"], value, 1);
+            post(&app, &user, "a", format!("/api/attempts/{id}/answers"), saved).await;
+        }
+        post(&app, &user, "a", path("finish"), json!({})).await;
+    }
+
+    let page = app.get(format!("/results/{id}").as_str()).acting_as(&user).await;
+    page.assert_inertia()
+        .has_count("result.sections.0.domains", 0)
+        .has_count("result.sections.1.domains", 2)
+        .equals("result.sections.1.domains.0.domain", "saintek")
+        .equals("result.sections.1.domains.0.correct", 1)
+        .equals("result.sections.1.domains.0.wrong", 1)
+        .equals("result.sections.1.domains.0.blank", 1)
+        .equals("result.sections.1.domains.1.domain", "soshum")
+        .equals("result.sections.1.domains.1.accuracy", 100.0);
+
+    db::query!("UPDATE questions SET excluded_at = now() WHERE section_id = {section} AND domain = 'soshum'")
+        .update()
+        .await
+        .unwrap();
+    app.get(format!("/results/{id}").as_str())
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .has_count("result.sections.1.domains", 1);
+}

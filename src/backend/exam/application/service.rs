@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use super::ports::{AnswerInput, Attempt, ExamRepository, Graded, SectionScore};
+use super::ports::{AnswerInput, Attempt, DomainScore, ExamRepository, Graded, SavedAnswer, SectionScore};
 use crate::backend::access::application::AccessRepository;
-use crate::backend::content::application::{PublishedContent, Section};
-use crate::backend::exam::domain::{GRACE_SECS, MAX_ATTEMPTS, Mode, SectionStatus, TimedSection, Timeline, is_answer};
+use crate::backend::content::application::{Domain, PublishedContent, Section};
+use crate::backend::exam::domain::{
+    GRACE_SECS, MAX_ATTEMPTS, Mode, SectionStatus, TimedSection, Timeline, accuracy, is_answer,
+};
 use crate::shared::AppError;
 use crate::shared::db::atomic;
 
@@ -270,6 +272,37 @@ impl<'a, E: ExamRepository, C: PublishedContent, A: AccessRepository> ExamServic
         }
         Ok(())
     }
+}
+
+/// Versi soal yang dikerjakan sudah beku, jadi domainnya tidak berubah walau soalnya direvisi kemudian.
+/// Domain tanpa soal tidak ikut dikembalikan.
+pub fn domain_scores(section: &Section, answers: &[SavedAnswer], excluded: &[u64]) -> Vec<DomainScore> {
+    let results: HashMap<u64, Option<bool>> = answers.iter().map(|a| (a.question_id, a.is_correct)).collect();
+    [Domain::Saintek, Domain::Soshum]
+        .into_iter()
+        .filter_map(|domain| {
+            let (mut correct, mut wrong, mut blank) = (0, 0, 0);
+            for question in section.questions.iter().filter(|q| q.domain == Some(domain)) {
+                let id = question.id.unwrap_or_default();
+                if excluded.contains(&id) {
+                    continue;
+                }
+                match results.get(&id).copied().flatten() {
+                    Some(true) => correct += 1,
+                    Some(false) => wrong += 1,
+                    None => blank += 1,
+                }
+            }
+            let accuracy = accuracy(correct, correct + wrong + blank);
+            accuracy.is_some().then_some(DomainScore {
+                domain: domain.as_str(),
+                correct,
+                wrong,
+                blank,
+                accuracy,
+            })
+        })
+        .collect()
 }
 
 fn score(

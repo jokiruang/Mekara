@@ -2,7 +2,7 @@ mod ports;
 mod service;
 
 pub use ports::{
-    AnswerInput, Attempt, AttemptRow, ExamRepository, Graded, Notice, OwnedContent, SavedAnswer, SectionScore,
-    TrackerPoint,
+    AnswerInput, Attempt, AttemptRow, DomainScore, ExamRepository, Graded, Notice, OwnedContent, SavedAnswer,
+    SectionScore, TrackerPoint,
 };
-pub use service::ExamService;
+pub use service::{ExamService, domain_scores};
