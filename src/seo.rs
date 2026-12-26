@@ -76,14 +76,31 @@ pub async fn robots() -> Response {
     rules.with_header("content-type", "text/plain; charset=utf-8")
 }
 
+/// `lastmod` hanya diisi dari waktu ubah yang sebenarnya. Google mengabaikannya kalau tanggalnya terbukti asal.
+fn sitemap_url(path: &str, lastmod: Option<&str>, changefreq: &str, priority: &str) -> String {
+    let lastmod = lastmod
+        .map(|time| format!("    <lastmod>{time}</lastmod>\n"))
+        .unwrap_or_default();
+    format!(
+        "  <url>\n    <loc>{}</loc>\n{lastmod}    <changefreq>{changefreq}</changefreq>\n    \
+         <priority>{priority}</priority>\n  </url>\n",
+        absolute(path)
+    )
+}
+
 pub async fn sitemap() -> laravel::Result<Response> {
     let products = or_abort(PgProductRepository.storefront(None).await)?;
-    let pages = ["/", "/catalog", "/info/tentang", "/info/syarat", "/info/privasi"].map(String::from);
-    let urls: String = pages
-        .into_iter()
-        .chain(products.iter().map(|product| format!("/catalog/{}", product.id)))
-        .map(|path| format!("  <url><loc>{}</loc></url>\n", absolute(&path)))
-        .collect();
+    let newest = products.iter().map(|product| product.updated_at.as_str()).max();
+    let mut urls = sitemap_url("/", newest, "daily", "1.0");
+    urls += &sitemap_url("/catalog", newest, "daily", "0.9");
+    for product in &products {
+        let path = format!("/catalog/{}", product.id);
+        urls += &sitemap_url(&path, Some(&product.updated_at), "weekly", "0.8");
+    }
+    urls += &sitemap_url("/info/tentang", None, "monthly", "0.5");
+    for path in ["/info/syarat", "/info/privasi"] {
+        urls += &sitemap_url(path, None, "yearly", "0.3");
+    }
     let xml = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{urls}</urlset>\n"
