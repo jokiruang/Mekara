@@ -83,6 +83,16 @@ async fn ujian_subtes_dari_mulai_sampai_koreksi_kunci(app: Application) {
         .await
         .assert_status(404);
 
+    let material = format!("/my-tryouts/{content}/material");
+    let file = app.get(material.as_str()).acting_as(&user).await;
+    file.assert_ok();
+    file.assert_header("content-type", "application/pdf");
+    assert!(file.bytes().starts_with(b"%PDF"));
+    app.get(material.as_str())
+        .acting_as(&student().await)
+        .await
+        .assert_status(403);
+
     let admin = user_with_role("admin").await;
     let corrected = app
         .post(format!("/admin/api/questions/{question}/correct-key").as_str())

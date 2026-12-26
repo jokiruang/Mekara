@@ -24,12 +24,10 @@ const socials = useSocials();
                             rel="noopener"
                             :aria-label="`${social.name} Mekara`"
                             :title="social.name"
-                            class="flex size-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 transition-colors duration-200 hover:bg-blue-600 hover:text-white"
-                            ><span
-                                aria-hidden="true"
-                                class="size-5 bg-current"
-                                :style="{ mask: `url(&quot;${social.icon}&quot;) center / contain no-repeat` }"
-                        /></a>
+                            class="flex size-10 items-center justify-center rounded-lg border border-gray-100 bg-white transition-colors duration-200 hover:border-blue-600 hover:bg-blue-50"
+                        >
+                            <img :src="social.icon" alt="" />
+                        </a>
                     </li>
                 </ul>
             </div>

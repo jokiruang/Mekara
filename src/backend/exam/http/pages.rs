@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::auth::{Auth, Authenticated};
 use laravel::head::{self, Head};
+use laravel::http::Download;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 
 use super::dto::ReviewQuestionDto;
 use super::{now, service};
@@ -13,12 +15,15 @@ use crate::backend::access::infrastructure::{PgAccessRepository, PgClaimReposito
 use crate::backend::accounts::infrastructure::models::User;
 use crate::backend::catalog::http::favorite_products;
 use crate::backend::content::application::PublishedContent;
-use crate::backend::content::infrastructure::PgContentRepository;
+use crate::backend::content::infrastructure::{PgContentRepository, image_bytes};
 use crate::backend::exam::application::{Attempt, ExamRepository};
 use crate::backend::exam::domain::{MAX_ATTEMPTS, accuracy};
-use crate::backend::exam::infrastructure::PgExamRepository;
+use crate::backend::exam::infrastructure::{MaterialQuestion, MaterialSection, PgExamRepository, material_pdf};
 use crate::shared::AppError;
 use crate::shared::http::{ApiResult, or_abort, respond};
+
+/// Membuat PDF memakan CPU dan memori, jadi dibatasi supaya ujian yang sedang berjalan tidak terganggu.
+static PDF_TURNS: Semaphore = Semaphore::const_new(2);
 
 pub async fn owned(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let contents = or_abort(PgExamRepository.owned(user.id).await)?;
@@ -145,14 +150,37 @@ pub async fn review(Params(id): Params<u64>, Authenticated(user): Authenticated<
     Ok(inertia::render("Results/Review", props! { attempt, sections }))
 }
 
-/// Halaman siap cetak (Simpan sebagai PDF). Tanpa jawaban dan nilai pribadi, dan tidak berlaku untuk akses klaim.
-pub async fn material(Params(id): Params<u64>, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+/// Materi berbentuk PDF. Tanpa jawaban dan nilai pribadi, dan tidak berlaku untuk akses klaim.
+pub async fn material(Params(id): Params<u64>, Authenticated(user): Authenticated<User>) -> laravel::Result<Download> {
     let version_id = or_abort(PgExamRepository.may_download(user.id, id).await)?.or_abort(403)?;
     let title = or_abort(PgContentRepository.published(id).await)?.title;
-    let sections = or_abort(unlocked_sections(version_id, user.id, None).await)?;
-    head::merge(Head::new().title(format!("Materi {title}")));
-    let back = format!("/my-tryouts/{id}");
-    Ok(inertia::render("MyTryouts/Material", props! { title, sections, back }))
+    let sections = or_abort(material_sections(version_id).await)?;
+    let name = format!("Materi {}.pdf", title.replace(['/', '\\'], "-"));
+    let _turn = PDF_TURNS.acquire().await?;
+    let pdf = tokio::task::spawn_blocking(move || material_pdf(&title, sections))
+        .await
+        .map_err(AppError::system);
+    Ok(Download::new(name, or_abort(pdf.and_then(|pdf| pdf))?).content_type("application/pdf"))
+}
+
+async fn material_sections(version_id: u64) -> Result<Vec<MaterialSection>, AppError> {
+    let excluded: HashSet<u64> = PgExamRepository.excluded(version_id).await?.into_iter().collect();
+    let mut sections = Vec::new();
+    for section in PgContentRepository.version(version_id).await? {
+        let mut questions = Vec::with_capacity(section.questions.len());
+        for question in section.questions {
+            questions.push(MaterialQuestion {
+                excluded: question.id.is_some_and(|id| excluded.contains(&id)),
+                image: image_bytes(question.image_path.as_deref()).await,
+                question,
+            });
+        }
+        sections.push(MaterialSection {
+            subtest: section.subtest,
+            questions,
+        });
+    }
+    Ok(sections)
 }
 
 pub async fn performance(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {

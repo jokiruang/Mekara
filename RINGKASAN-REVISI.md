@@ -25,7 +25,7 @@ Path di bawah dihitung dari `src/`, kecuali disebut lain. `fe` = `src/frontend`,
 | 1, 2 | Judul `Mekara \| [nama halaman]`, deskripsi, canonical, gambar share, data terstruktur produk, sitemap, dan robots. Halaman pribadi dan panel tidak ikut diindeks. | `seo.rs`, `routes.rs`, `be/catalog/http/storefront.rs`, `public/og.png` |
 | 3 | Login jadi popup dan setelah login kembali ke halaman asal. | `fe/feature/auth/component/LoginPopup.vue`, `fe/hooks/use-popup.ts` |
 | 4 | Navbar hilang saat coming soon atau maintenance. Link yang belum bisa dibuka jadi abu-abu. | `fe/layout/StatusPage.vue`, `fe/layout/SiteFooter.vue`, `be/settings/domain/site_mode.rs` |
-| 5 | Logo Twitter jadi X, ikon sosial memakai biru di atas latar biru muda. | `fe/layout/SiteFooter.vue` |
+| 5 | Logo Twitter jadi X. Semua ikon sosial memakai abu-abu yang sama (`#4D4D4D`). | `fe/layout/SiteFooter.vue` |
 | 6, 10 | Hubungi Kami dan Pusat Bantuan jadi popup. | `fe/feature/info/component/ContactPopup.vue` |
 | 7 | Dropdown "tahu dari mana" selalu ke bawah, scroll hanya kalau tidak muat. | `fe/app.css`, `fe/feature/profile/` |
 | 8 | Popup keluar dari tombol dan kembali ke tombol. | `fe/shared/component/BrandPopup.vue` |
@@ -34,7 +34,9 @@ Path di bawah dihitung dari `src/`, kecuali disebut lain. `fe` = `src/frontend`,
 | 12 | Dashboard dihapus. Pemberitahuan dan status klaim pindah ke Paket Saya, dan `/dashboard` diarahkan ke sana. | `fe/feature/tryout/container/TryoutListContainer.vue`, `be/exam/http/` |
 | 13 | Tombol di coming soon jadi "Join Community" (biru) ke grup WA. | `fe/pages/ComingSoon.vue` |
 
-Tambahan dari Google Docs: ikon situs, ikon Google di Masuk dan Daftar, konfirmasi logout, dropdown navbar tidak lagi tertutup tab, QRIS tidak gepeng, ikon di kartu hasil, tombol bintang persegi, dan pembahasan satu soal per layar dengan navigasi nomor (`fe/feature/result/`).
+Tambahan dari Google Docs: ikon situs, konfirmasi logout, dropdown navbar tidak lagi tertutup tab, QRIS tidak gepeng, ikon di kartu hasil, tombol bintang persegi dengan animasi (`fe/components/ui/StarToggle.vue`), dan pembahasan satu soal per layar dengan navigasi nomor (`fe/feature/result/`).
+
+**Download Materi** sekarang langsung mengunduh file PDF, bukan membuka halaman cetak. Isinya soal, gambar, kunci, pembahasan, dan trik cepat. Syaratnya tetap: tryout sudah selesai dikerjakan dan aksesnya bukan dari klaim. Unduhan dibatasi 10 kali per menit, dan server membuat paling banyak 2 PDF sekaligus supaya ujian tidak terganggu. Tampilannya diatur di `resources/pdf/material.typ`, prosesnya di `be/exam/infrastructure/material_pdf.rs`.
 
 ### Jawaban pertanyaanmu
 

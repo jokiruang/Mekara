@@ -2,7 +2,6 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, useTemplateRef } from 'vue';
 import flower from '@/assets/landing/flower-pale.svg';
-import google from '@/assets/landing/google.svg';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
 import PopMenu from '@/components/ui/PopMenu.vue';
@@ -89,19 +88,13 @@ const isActive = (href: string) => page.url.split(/[?#]/)[0].startsWith(href);
                     <template v-else>
                         <button
                             type="button"
-                            class="hidden items-center gap-2 px-6 py-2 font-semibold hover:text-blue-600 sm:flex"
+                            class="hidden px-6 py-2 font-semibold hover:text-blue-600 sm:block"
                             @click="popup.open('masuk')"
                         >
-                            <img :src="google" alt="" width="24" height="24" class="size-5" />Masuk
+                            Masuk
                         </button>
-                        <NeoButton class="min-h-[37px]! px-4! py-2!" @click="popup.open('masuk')"
-                            ><img
-                                :src="google"
-                                alt=""
-                                width="24"
-                                height="24"
-                                class="size-5 rounded-full bg-white p-0.5"
-                            />Daftar</NeoButton
+                        <NeoButton icon="login" class="min-h-[37px]! px-4! py-2!" @click="popup.open('masuk')"
+                            >Daftar</NeoButton
                         >
                     </template>
                     <button
