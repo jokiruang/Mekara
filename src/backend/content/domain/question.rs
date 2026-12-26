@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use super::error::ContentError;
-use super::types::{Difficulty, QuestionKind, parse_number};
+use super::types::{Difficulty, Domain, QuestionKind, parse_number};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnswerOption {
@@ -22,6 +22,8 @@ pub struct Statement {
 pub struct Question {
     pub id: Option<u64>,
     pub kind: QuestionKind,
+    /// Hanya terisi untuk soal LIP.
+    pub domain: Option<Domain>,
     pub topic: String,
     pub difficulty: Difficulty,
     pub stimulus: String,
@@ -210,6 +212,7 @@ pub(crate) mod fixtures {
         Question {
             id: None,
             kind,
+            domain: None,
             topic: String::new(),
             difficulty: Difficulty::Sedang,
             stimulus: String::new(),

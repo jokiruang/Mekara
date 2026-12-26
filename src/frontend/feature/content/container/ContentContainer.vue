@@ -16,6 +16,7 @@ import {
     categoryLabel,
     categoryOptions,
     contentColumns,
+    domainOptions,
     productOptions,
     statusLabel,
     statusOptions,
@@ -55,6 +56,7 @@ const { query, goTo, selected, problems, archiving, removal, actions, askRemoval
             <ReFilterSelect v-model="query.category" label="Kategori" :options="categoryOptions" />
             <ReFilterSelect v-model="query.status" label="Status" :options="statusOptions" />
             <ReFilterSelect v-model="query.product" label="Produk" :options="productOptions" />
+            <ReFilterSelect v-model="query.domain" label="Domain LIP" :options="domainOptions" />
         </template>
         <template #cell="{ row, column }">
             <template v-if="column === 'code'">{{ row.code }}</template>

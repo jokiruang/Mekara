@@ -2,7 +2,7 @@ use laravel::http::UploadedFile;
 use serde::{Deserialize, Serialize};
 
 use crate::backend::content::domain::{
-    AnswerOption, Content, ContentError, Difficulty, Question, QuestionKind, Section, Statement, SubtestType,
+    AnswerOption, Content, ContentError, Difficulty, Domain, Question, QuestionKind, Section, Statement, SubtestType,
     parse_number,
 };
 use crate::backend::content::infrastructure::signed_url;
@@ -17,6 +17,8 @@ pub struct ContentQuery {
     pub status: String,
     #[default]
     pub product: String,
+    #[default]
+    pub domain: String,
     #[default = 1]
     pub page: u32,
 }
@@ -34,6 +36,8 @@ pub struct SectionDto {
     pub subtest: String,
     pub question_target: u32,
     pub duration_minutes: u32,
+    #[serde(default)]
+    pub saintek_target: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +91,8 @@ pub struct StatementDto {
 #[derive(Serialize, Deserialize)]
 pub struct QuestionDto {
     pub kind: String,
+    #[serde(default)]
+    pub domain: Option<String>,
     pub topic: String,
     pub difficulty: String,
     pub stimulus: String,
@@ -119,6 +125,7 @@ impl ContentInfo {
                     subtest: s.subtest.as_str().into(),
                     question_target: s.question_target,
                     duration_minutes: s.duration_minutes,
+                    saintek_target: s.saintek_target,
                 })
                 .collect(),
         }
@@ -134,6 +141,7 @@ impl TryFrom<SectionDto> for Section {
             subtest: SubtestType::parse(&dto.subtest)?,
             question_target: dto.question_target,
             duration_minutes: dto.duration_minutes,
+            saintek_target: dto.saintek_target,
             questions: vec![],
         })
     }
@@ -157,6 +165,7 @@ impl QuestionDto {
         let image_url = signed_url(question.image_path.as_deref(), 60).await;
         Self {
             kind: question.kind.as_str().into(),
+            domain: question.domain.map(|domain| domain.as_str().into()),
             topic: question.topic,
             difficulty: question.difficulty.as_str().into(),
             stimulus: question.stimulus,
@@ -221,6 +230,12 @@ impl TryFrom<QuestionDto> for Question {
         Ok(Self {
             id: None,
             kind,
+            domain: dto
+                .domain
+                .as_deref()
+                .filter(|domain| !domain.is_empty())
+                .map(Domain::parse)
+                .transpose()?,
             topic: dto.topic.trim().chars().take(100).collect(),
             difficulty: Difficulty::parse(&dto.difficulty)?,
             stimulus: dto.stimulus,

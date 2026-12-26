@@ -4,14 +4,18 @@ import BaseSelect from '@/components/ui/BaseSelect.vue';
 import FileField from '@/components/ui/FileField.vue';
 import FormField from '@/components/ui/FormField.vue';
 import IconButton from '@/components/ui/IconButton.vue';
-import type { Question } from '@/repository/content/dto';
-import { difficultyOptions, kindOptions } from '../data';
+import type { Domain, Question } from '@/repository/content/dto';
+import { difficultyOptions, domainOptions, kindOptions } from '../data';
 import StimulusField from './StimulusField.vue';
 
-defineProps<{ uploading: boolean }>();
+defineProps<{ uploading: boolean; withDomain: boolean }>();
 const emit = defineEmits<{ attach: [file: File] }>();
 const question = defineModel<Question>({ required: true });
 
+const domain = computed({
+    get: () => question.value.domain ?? '',
+    set: (value: string) => (question.value.domain = (value || null) as Domain | null),
+});
 const hasOptions = computed(() => question.value.kind === 'pg' || question.value.kind === 'majemuk');
 
 function toggleKey(index: number) {
@@ -39,6 +43,9 @@ function removeOption(index: number) {
 <template>
     <div class="flex flex-col gap-4 md:flex-row">
         <FormField label="Tipe Soal"><BaseSelect v-model="question.kind" :options="kindOptions" /></FormField>
+        <FormField v-if="withDomain" label="Domain">
+            <BaseSelect v-model="domain" :options="domainOptions" placeholder="Pilih domain" />
+        </FormField>
         <FormField label="Topik">
             <input v-model="question.topic" maxlength="100" class="field" placeholder="Penalaran Logis" />
         </FormField>

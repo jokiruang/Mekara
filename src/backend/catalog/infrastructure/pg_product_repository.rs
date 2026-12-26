@@ -207,7 +207,8 @@ impl ProductRepository for PgProductRepository {
         let rows = db::query!(
             "SELECT COALESCE(json_agg(json_build_object('id', p.id, 'name', p.name, 'kind', p.kind, 'series', p.series,
                 'price_idr', p.price_idr, 'summary', p.summary, 'description', p.description,
-                'banner_path', p.banner_path, 'items', (
+                'banner_path', p.banner_path,
+                'updated_at', date_trunc('second', p.updated_at), 'items', (
                     SELECT COALESCE(json_agg(json_build_object('content_id', c.id, 'title', c.title,
                         'category', CASE WHEN c.kind = 'subtest' THEN 'subtes' ELSE c.mode END,
                         'subtests', v.subtests, 'question_count', v.question_count,

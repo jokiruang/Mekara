@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import BaseSelect from '@/components/ui/BaseSelect.vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
 import { persen } from '@/lib/format';
-import { categoryLabel, subtestColor, subtestLabel } from '@/lib/subtest';
+import { activeSubtestLabel, categoryLabel, subtestColor, subtestLabel } from '@/lib/subtest';
 import type { TrackerPoint } from '@/repository/exam/dto';
 import PillTabs from '@/shared/component/PillTabs.vue';
 import ScoreChart from '../component/ScoreChart.vue';
@@ -14,7 +14,11 @@ const category = ref(props.points.at(-1)?.category ?? 'latihan');
 const period = ref('');
 const subtest = ref('');
 const tabs = Object.entries(categoryLabel).map(([value, label]) => ({ value, label }));
-const subtestOptions = Object.entries(subtestLabel).map(([value, label]) => ({ value, label }));
+/** Subtes lama hanya muncul untuk siswa yang pernah mengerjakannya. */
+const taken = new Set(props.points.flatMap((point) => point.sections ?? []).map((section) => section.subtest));
+const subtestOptions = Object.entries(subtestLabel)
+    .filter(([value]) => value in activeSubtestLabel || taken.has(value))
+    .map(([value, label]) => ({ value, label }));
 
 /** Dengan filter subtes, nilai tiap titik adalah nilai subtes itu saja. */
 const shown = computed(() => {

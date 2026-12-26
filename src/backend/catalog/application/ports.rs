@@ -81,6 +81,8 @@ pub struct StoreProduct {
     pub summary: String,
     pub description: String,
     pub banner_path: Option<String>,
+    /// Waktu ISO 8601 lengkap dengan zona, dipakai sitemap.
+    pub updated_at: String,
     pub items: Vec<StoreItem>,
 }
 
