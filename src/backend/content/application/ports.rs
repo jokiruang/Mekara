@@ -12,6 +12,7 @@ pub struct ContentFilter {
     pub category: String,
     pub status: String,
     pub product: String,
+    pub domain: String,
     pub page: u32,
 }
 
@@ -32,6 +33,7 @@ pub struct ContentListItem {
 pub struct Slot {
     pub id: u64,
     pub complete: bool,
+    pub domain: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -40,6 +42,7 @@ pub struct SectionSlots {
     pub subtest: String,
     pub question_target: u32,
     pub duration_minutes: u32,
+    pub saintek_target: Option<u32>,
     pub questions: Vec<Slot>,
 }
 

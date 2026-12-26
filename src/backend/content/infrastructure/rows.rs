@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 use crate::backend::content::domain::{
-    AnswerOption, ContentError, Difficulty, Question, QuestionKind, Section, Statement, SubtestType,
+    AnswerOption, ContentError, Difficulty, Domain, Question, QuestionKind, Section, Statement, SubtestType,
 };
 
 #[derive(Deserialize)]
@@ -10,6 +10,7 @@ pub struct SectionRow {
     pub subtest: String,
     pub question_target: u32,
     pub duration_minutes: u32,
+    pub saintek_target: Option<u32>,
     pub questions: Vec<QuestionRow>,
 }
 
@@ -17,6 +18,7 @@ pub struct SectionRow {
 pub struct QuestionRow {
     pub id: u64,
     pub kind: String,
+    pub domain: Option<String>,
     pub topic: String,
     pub difficulty: String,
     pub stimulus: String,
@@ -52,6 +54,7 @@ impl TryFrom<SectionRow> for Section {
             subtest: SubtestType::parse(&row.subtest)?,
             question_target: row.question_target,
             duration_minutes: row.duration_minutes,
+            saintek_target: row.saintek_target,
             questions: row
                 .questions
                 .into_iter()
@@ -68,6 +71,7 @@ impl TryFrom<QuestionRow> for Question {
         Ok(Self {
             id: Some(row.id),
             kind: QuestionKind::parse(&row.kind)?,
+            domain: row.domain.as_deref().map(Domain::parse).transpose()?,
             topic: row.topic,
             difficulty: Difficulty::parse(&row.difficulty)?,
             stimulus: row.stimulus,

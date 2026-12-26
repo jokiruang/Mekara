@@ -25,12 +25,14 @@ fn service() -> ContentService<'static, PgContentRepository, MediaStore> {
 pub async fn index(Query(query): Query<ContentQuery>) -> laravel::Result<Page> {
     let filters = json!({
         "q": query.q, "category": query.category, "status": query.status, "product": query.product,
+        "domain": query.domain,
     });
     let filter = ContentFilter {
         q: query.q,
         category: query.category,
         status: query.status,
         product: query.product,
+        domain: query.domain,
         page: query.page,
     };
     let contents = or_abort(PgContentRepository.list(&filter).await)?;
@@ -268,7 +270,7 @@ pub async fn save_question(
         .run(operator.entry(action).on("question", "").with("konten", id), async {
             let question = Question::try_from(input.question)?;
             let (question_id, complete) = service()
-                .save_question(id, input.section_id, input.id, &question)
+                .save_question(id, input.section_id, input.id, question)
                 .await?;
             Ok(ApiResult {
                 id: Some(question_id),

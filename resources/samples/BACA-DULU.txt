@@ -12,9 +12,12 @@ Cara pakai:
 4. Jadikan ZIP lagi, lalu unggah lewat tombol Import di halaman soal. Maksimal 50 MB dan 500 soal.
 
 Isi kolom:
-  subtes      pu, ppu, pbm, pk, lbi, lbe, atau pm. Harus ada di tryout yang sedang dibuka.
+  subtes      pu, ppu, pbm, pk, lip, lbe, atau pm. Harus ada di tryout yang sedang dibuka.
   tipe        pg, majemuk, benar_salah, atau isian_angka
   kesulitan   mudah, sedang, atau sulit (kosong berarti sedang)
   opsi_a..e   pilihan jawaban. Untuk benar_salah, isi dengan pernyataannya.
   kunci       pg: B | majemuk: A,C | benar_salah: B,S,B | isian_angka: 2,5
   toleransi   hanya untuk isian_angka
+  domain      saintek atau soshum. Wajib untuk lip, kosongkan untuk subtes lain.
+
+LBI sudah diganti LIP (Literasi Ilmu Pengetahuan). Soal LBI lama harus ditinjau dan diberi domain dulu.

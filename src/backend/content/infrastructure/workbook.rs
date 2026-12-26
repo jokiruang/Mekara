@@ -3,13 +3,12 @@ use std::io::Cursor;
 use calamine::{Data, Reader, Xlsx};
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
 
-use crate::backend::content::application::{HEADERS, MAX_ROWS, QuestionSheet};
+use crate::backend::content::application::{HEADERS, IMAGE, MAX_ROWS, OPTIONAL_COLUMNS, QuestionSheet};
 use crate::shared::AppError;
 
 const MAX_CELL_CHARS: usize = 20_000;
 
-/// Kolom `gambar`, satu-satunya yang boleh tidak ada.
-const REQUIRED_COLUMNS: usize = HEADERS.len() - 1;
+const REQUIRED_COLUMNS: usize = HEADERS.len() - OPTIONAL_COLUMNS;
 
 /// Excel dikenali dari isinya, bukan dari nama file. Selain itu dibaca sebagai CSV.
 pub fn read_sheet(bytes: Vec<u8>) -> Result<QuestionSheet, AppError> {
@@ -43,10 +42,16 @@ fn read_csv(bytes: &[u8]) -> Result<QuestionSheet, AppError> {
         .delimiter(delimiter(content))
         .from_reader(content.as_bytes());
     let mut lines = Vec::new();
+    // Template lama punya kolom lebih sedikit, jadi batasnya mengikuti judul di file itu sendiri.
+    let mut width = HEADERS.len();
     for (row, record) in (1u32..).zip(reader.records()) {
         let record = record.map_err(|_| AppError::invalid(format!("Baris {row} tidak bisa dibaca.")))?;
+        if row == 1 {
+            let titles = (1..).zip(record.iter()).filter(|(_, cell)| !cell.trim().is_empty());
+            width = width.min(titles.map(|(column, _)| column).last().unwrap_or(0));
+        }
         // Pemisah di dalam teks tanpa tanda kutip menggeser semua kolom setelahnya.
-        if record.iter().skip(HEADERS.len()).any(|cell| !cell.trim().is_empty()) {
+        if record.iter().skip(width).any(|cell| !cell.trim().is_empty()) {
             return Err(AppError::invalid(format!(
                 "Baris {row} punya kolom berlebih. Teks yang mengandung koma atau titik koma harus diapit tanda kutip (\")."
             )));
@@ -106,7 +111,7 @@ fn clean(cell: &str) -> String {
     cell.trim().chars().take(MAX_CELL_CHARS).collect()
 }
 
-const EXAMPLES: [[&str; 16]; 4] = [
+const EXAMPLES: [[&str; 17]; 5] = [
     [
         "pu",
         "pg",
@@ -122,6 +127,7 @@ const EXAMPLES: [[&str; 16]; 4] = [
         "B",
         "",
         "1 + 1 = 2",
+        "",
         "",
         "",
     ],
@@ -142,6 +148,7 @@ const EXAMPLES: [[&str; 16]; 4] = [
         "2 dan 4 habis dibagi 2",
         "",
         "",
+        "",
     ],
     [
         "pu",
@@ -158,6 +165,7 @@ const EXAMPLES: [[&str; 16]; 4] = [
         "B,S,B",
         "",
         "Q bernilai 3, jadi ganjil",
+        "",
         "",
         "",
     ],
@@ -178,6 +186,26 @@ const EXAMPLES: [[&str; 16]; 4] = [
         "5 / 2 = 2,5",
         "",
         "",
+        "",
+    ],
+    [
+        "lip",
+        "pg",
+        "Biologi",
+        "sedang",
+        "Tumbuhan di tempat gelap tumbuh lebih tinggi, tetapi batangnya pucat dan lemah.",
+        "Apa yang paling mungkin menyebabkan batangnya pucat?",
+        "Kekurangan klorofil",
+        "Kelebihan air",
+        "Suhu terlalu rendah",
+        "Tanah terlalu subur",
+        "Akar terlalu panjang",
+        "A",
+        "",
+        "Klorofil butuh cahaya untuk terbentuk",
+        "",
+        "",
+        "saintek",
     ],
 ];
 
@@ -209,7 +237,7 @@ pub(super) fn template_with_image(image: &str) -> Result<Vec<u8>, csv::Error> {
         .from_writer("\u{feff}".as_bytes().to_vec());
     writer.write_record(HEADERS)?;
     let mut examples = EXAMPLES;
-    examples[0][HEADERS.len() - 1] = image;
+    examples[0][IMAGE] = image;
     for cells in examples {
         writer.write_record(cells)?;
     }
@@ -230,8 +258,8 @@ mod tests {
     #[test]
     fn template_bisa_diimport_lagi() {
         let sheet = read_sheet(template().unwrap()).unwrap();
-        let preview = preview(sheet, &[SubtestType::Pu, SubtestType::Pk]);
-        assert_eq!((preview.valid, preview.invalid), (4, 0));
+        let preview = preview(sheet, &[SubtestType::Pu, SubtestType::Pk, SubtestType::Lip]);
+        assert_eq!((preview.valid, preview.invalid), (5, 0));
         assert_eq!(preview.rows[0].row, 2);
     }
 
@@ -255,6 +283,16 @@ mod tests {
         assert_eq!(sheet.rows[0].0, 2);
         assert_eq!(sheet.rows[0].1[4], "Ani, Budi, dan Citra.\r\nMereka \"teman\".");
         assert_eq!(preview(sheet, &[SubtestType::Pu]).valid, 1);
+    }
+
+    #[test]
+    fn file_dari_template_lama_tetap_terbaca() {
+        for columns in [15, 16] {
+            let row = "pu,pg,,,,Siapa?,Ani,Budi,,,,A,,Jelas,";
+            let file = format!("{}\n{row}", HEADERS[..columns].join(","));
+            let sheet = read_sheet(file.into_bytes()).unwrap();
+            assert_eq!(preview(sheet, &[SubtestType::Pu]).valid, 1);
+        }
     }
 
     #[test]

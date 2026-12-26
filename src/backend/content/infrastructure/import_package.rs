@@ -124,8 +124,8 @@ mod tests {
     fn template_zip_bisa_diimport_lagi() {
         let file = read_import(template_zip().unwrap()).unwrap();
         assert_eq!(file.images.len(), 1);
-        let (preview, accepted) = parse_rows(&file, &[SubtestType::Pu, SubtestType::Pk]);
-        assert_eq!((preview.valid, preview.invalid, preview.images), (4, 0, 1));
+        let (preview, accepted) = parse_rows(&file, &[SubtestType::Pu, SubtestType::Pk, SubtestType::Lip]);
+        assert_eq!((preview.valid, preview.invalid, preview.images), (5, 0, 1));
         assert_eq!(accepted[0].image(), Some("contoh-grafik.png"));
     }
 
@@ -133,14 +133,14 @@ mod tests {
     fn excel_biasa_tidak_dikira_paket_gambar() {
         let file = read_import(template().unwrap()).unwrap();
         assert!(file.images.is_empty());
-        assert_eq!(file.sheet.rows.len(), 4);
+        assert_eq!(file.sheet.rows.len(), 5);
     }
 
     #[test]
     fn gambar_yang_tidak_ada_dilaporkan_per_baris() {
         let sheet = template_with_image("hilang.png").unwrap();
         let file = read_import(package(&[("soal.csv", &sheet), ("lain.png", SAMPLE_IMAGE)])).unwrap();
-        let (preview, _) = parse_rows(&file, &[SubtestType::Pu, SubtestType::Pk]);
+        let (preview, _) = parse_rows(&file, &[SubtestType::Pu, SubtestType::Pk, SubtestType::Lip]);
         assert_eq!(preview.invalid, 1);
         assert!(preview.rows[0].problems[0].contains("hilang.png"));
         assert_eq!(preview.unused_images, ["lain.png"]);

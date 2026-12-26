@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use super::import::{ImportFile, ImportPreview, parse_rows};
 use super::ports::{BulkSummary, ContentRepository, ContentUsage, MediaLibrary};
-use crate::backend::content::domain::{Category, Content, ContentError, ContentStatus, Question, Section};
+use crate::backend::content::domain::{Category, Content, ContentError, ContentStatus, Question, Section, SubtestType};
 use crate::shared::AppError;
 
 pub struct ContentService<'a, R, M> {
@@ -39,7 +39,18 @@ impl<'a, R: ContentRepository, M: MediaLibrary> ContentService<'a, R, M> {
         sections: Vec<Section>,
     ) -> Result<(), AppError> {
         let mut content = self.repo.lock(id).await?;
-        let mut before: Vec<_> = content.sections.iter().map(|s| (s.id, s.subtest.as_str())).collect();
+        // LBI boleh diganti LIP. Domain soalnya masih kosong, jadi tiap soal harus ditinjau sebelum terbit.
+        let replaced = |s: &Section| {
+            s.subtest.is_retired()
+                && sections
+                    .iter()
+                    .any(|new| new.id == s.id && new.subtest == SubtestType::Lip)
+        };
+        let mut before: Vec<_> = content
+            .sections
+            .iter()
+            .map(|s| (s.id, if replaced(s) { SubtestType::Lip } else { s.subtest }.as_str()))
+            .collect();
         let mut after: Vec<_> = sections.iter().map(|s| (s.id, s.subtest.as_str())).collect();
         before.sort_unstable();
         after.sort_unstable();
@@ -58,20 +69,27 @@ impl<'a, R: ContentRepository, M: MediaLibrary> ContentService<'a, R, M> {
         content_id: u64,
         section_id: u64,
         id: Option<u64>,
-        question: &Question,
+        mut question: Question,
     ) -> Result<(u64, bool), AppError> {
         let content = self.repo.lock(content_id).await?;
         content.ensure_editable()?;
-        if !content.sections.iter().any(|s| s.id == Some(section_id)) {
-            return Err(AppError::NotFound);
+        let section = content
+            .sections
+            .iter()
+            .find(|s| s.id == Some(section_id))
+            .ok_or(AppError::NotFound)?;
+        if !section.subtest.has_domain() {
+            question.domain = None;
+        } else if question.domain.is_none() {
+            return Err(ContentError::MissingDomain.into());
         }
         if let Some(path) = &question.image_path
             && !self.media.exists(path).await?
         {
             return Err(AppError::invalid("Gambar tidak dikenal. Unggah ulang gambarnya."));
         }
-        let id = self.repo.save_question(section_id, id, question).await?;
-        Ok((id, question.problems().is_empty()))
+        let id = self.repo.save_question(section_id, id, &question).await?;
+        Ok((id, section.question_problems(&question).is_empty()))
     }
 
     pub async fn delete_questions(&self, content_id: u64, ids: &[u64]) -> Result<(), AppError> {

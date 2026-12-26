@@ -136,6 +136,7 @@ fn subtest_name(subtest: SubtestType) -> &'static str {
         SubtestType::Pbm => "Pemahaman Bacaan dan Menulis",
         SubtestType::Pk => "Pengetahuan Kuantitatif",
         SubtestType::Lbi => "Literasi Bahasa Indonesia",
+        SubtestType::Lip => "Literasi Ilmu Pengetahuan",
         SubtestType::Lbe => "Literasi Bahasa Inggris",
         SubtestType::Pm => "Penalaran Matematika",
     }
@@ -318,6 +319,7 @@ mod tests {
         Question {
             id: None,
             kind,
+            domain: None,
             topic: String::new(),
             difficulty: Difficulty::Sedang,
             stimulus:

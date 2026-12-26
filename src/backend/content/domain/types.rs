@@ -28,13 +28,27 @@ str_enum!(ContentKind { Tryout => "tryout", Subtest => "subtest" });
 str_enum!(ContentMode { Latihan => "latihan", Simulasi => "simulasi" });
 str_enum!(ContentStatus { Draft => "draft", Ready => "ready", Archived => "archived" });
 str_enum!(SubtestType {
-    Pu => "pu", Ppu => "ppu", Pbm => "pbm", Pk => "pk", Lbi => "lbi", Lbe => "lbe", Pm => "pm",
+    Pu => "pu", Ppu => "ppu", Pbm => "pbm", Pk => "pk", Lbi => "lbi", Lip => "lip", Lbe => "lbe",
+    Pm => "pm",
 });
+str_enum!(Domain { Saintek => "saintek", Soshum => "soshum" });
 str_enum!(QuestionKind {
     Pg => "pg", Majemuk => "majemuk", BenarSalah => "benar_salah", IsianAngka => "isian_angka",
 });
 
 str_enum!(Difficulty { Mudah => "mudah", Sedang => "sedang", Sulit => "sulit" });
+
+impl SubtestType {
+    /// LBI sudah diganti LIP sejak SNBT 2027. Hanya konten dan nilai lama yang masih memakainya.
+    pub fn is_retired(self) -> bool {
+        self == Self::Lbi
+    }
+
+    /// Hanya soal LIP yang digolongkan ke Saintek atau Soshum.
+    pub fn has_domain(self) -> bool {
+        self == Self::Lip
+    }
+}
 
 /// Kategori yang dilihat Admin. Di tabel disimpan sebagai pasangan `kind` dan `mode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
