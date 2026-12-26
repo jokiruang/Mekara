@@ -179,6 +179,7 @@ async fn import_zip_memasang_gambar_ke_soal(app: Application) {
             "sections": [
                 { "id": null, "subtest": "pu", "question_target": 3, "duration_minutes": 10 },
                 { "id": null, "subtest": "pk", "question_target": 1, "duration_minutes": 10 },
+                { "id": null, "subtest": "lip", "question_target": 1, "duration_minutes": 10 },
             ],
         }))
         .acting_as(&admin)
@@ -197,7 +198,7 @@ async fn import_zip_memasang_gambar_ke_soal(app: Application) {
         .with_session(internal_session())
         .await;
     let preview: serde_json::Value = preview.json();
-    assert_eq!(preview["data"]["valid"], 4, "{preview}");
+    assert_eq!(preview["data"]["valid"], 5, "{preview}");
     assert_eq!(preview["data"]["images"], 1);
     let batch = &preview["data"]["batch_id"];
     app.post(format!("/admin/api/imports/{batch}/confirm").as_str())
@@ -217,4 +218,137 @@ async fn import_zip_memasang_gambar_ke_soal(app: Application) {
 async fn siswa_tidak_bisa_membuka_bank_soal(app: Application) {
     let user = user_with_role("user").await;
     app.get("/admin/contents").acting_as(&user).await.assert_status(403);
+}
+
+#[laravel::test]
+async fn soal_lip_wajib_berdomain_dan_subtes_lain_tidak(app: Application) {
+    let admin = user_with_role("admin").await;
+    let post = async |path: String, body: serde_json::Value| -> serde_json::Value {
+        let response = app
+            .post(path.as_str())
+            .json(body)
+            .acting_as(&admin)
+            .with_session(internal_session())
+            .await;
+        response.assert_ok();
+        response.json()
+    };
+    let section = |subtest: &str, saintek: serde_json::Value| json!({ "id": null, "subtest": subtest, "question_target": 2, "duration_minutes": 10, "saintek_target": saintek });
+    let content = |sections: Vec<serde_json::Value>| {
+        json!({
+            "title": "Paket LIP", "category": "latihan", "internal_note": "", "transition_seconds": 0,
+            "sections": sections,
+        })
+    };
+    let create = |sections| post("/admin/api/contents".into(), content(sections));
+    assert_eq!(create(vec![section("lbi", json!(null))]).await["ok"], false);
+    assert_eq!(create(vec![section("lip", json!(3))]).await["ok"], false);
+    assert_eq!(create(vec![section("pu", json!(1))]).await["ok"], false);
+
+    let id = create(vec![section("lip", json!(1)), section("pu", json!(null))]).await["id"]
+        .as_u64()
+        .unwrap();
+    let pu = section_id().await;
+    let lip = pu - 1;
+    let base = format!("/admin/api/contents/{id}");
+    let save = |section: u64, domain: serde_json::Value| {
+        let mut question = question("soal");
+        question["domain"] = domain;
+        post(
+            format!("{base}/questions"),
+            json!({ "section_id": section, "id": null, "question": question }),
+        )
+    };
+    for invalid in [json!(null), json!(""), json!("campuran")] {
+        assert_eq!(save(lip, invalid).await["ok"], false);
+    }
+    assert_eq!(save(lip, json!("saintek")).await["data"]["complete"], true);
+    let second = save(lip, json!("saintek")).await["id"].as_u64().unwrap();
+    for _ in 0..2 {
+        let stale = save(pu, json!("soshum")).await["id"].as_u64().unwrap();
+        app.assert_database_has("questions", json!({ "id": stale, "domain": null }))
+            .await;
+    }
+
+    // Campurannya diatur 1 Saintek dan 1 Soshum, sedangkan isinya masih 2 Saintek.
+    assert_eq!(post(format!("{base}/ready"), json!({})).await["ok"], false);
+    let mut fixed = question("soal");
+    fixed["domain"] = json!("soshum");
+    post(
+        format!("{base}/questions"),
+        json!({ "section_id": lip, "id": second, "question": fixed }),
+    )
+    .await;
+    assert_eq!(post(format!("{base}/ready"), json!({})).await["ok"], true);
+
+    // Revisi menyalin domain dan pengaturan campurannya.
+    assert_eq!(post(format!("{base}/revise"), json!({})).await["ok"], true);
+    assert_eq!(post(format!("{base}/ready"), json!({})).await["ok"], true);
+
+    ready_content("latihan", &["pu"]).await;
+    for (query, count) in [
+        ("domain=saintek", 1),
+        ("domain=soshum&category=latihan", 1),
+        ("domain=saintek&category=simulasi", 0),
+        ("domain=saintek&page=2", 0),
+        ("category=latihan", 2),
+    ] {
+        app.get(format!("/admin/contents?{query}").as_str())
+            .acting_as(&admin)
+            .with_session(internal_session())
+            .await
+            .assert_inertia()
+            .has_count("contents.items", count);
+    }
+}
+
+#[laravel::test]
+async fn revisi_lbi_harus_diganti_lip_dan_ditinjau_dulu(app: Application) {
+    let admin = user_with_role("admin").await;
+    let content = ready_content("subtes", &["lbi"]).await;
+    let old = section_id().await;
+    let base = format!("/admin/api/contents/{content}");
+    let post = async |path: String, body: serde_json::Value| -> bool {
+        let response = app
+            .post(path.as_str())
+            .json(body)
+            .acting_as(&admin)
+            .with_session(internal_session())
+            .await;
+        response.assert_ok();
+        let body: serde_json::Value = response.json();
+        body["ok"] == true
+    };
+    assert!(post(format!("{base}/revise"), json!({})).await);
+    let new = section_id().await;
+    assert!(!post(format!("{base}/ready"), json!({})).await);
+
+    let info = |subtest: &str| {
+        json!({
+            "title": "Literasi", "category": "subtes", "internal_note": "", "transition_seconds": 0,
+            "sections": [{ "id": new, "subtest": subtest, "question_target": 1, "duration_minutes": 10 }],
+        })
+    };
+    assert!(!post(base.clone(), info("pm")).await);
+    assert!(post(base.clone(), info("lip")).await);
+    // Soalnya belum ditinjau, jadi belum punya domain.
+    assert!(!post(format!("{base}/ready"), json!({})).await);
+
+    let id = db::query!("SELECT id FROM questions WHERE section_id = {new}")
+        .scalar::<u64>()
+        .await
+        .unwrap();
+    let mut reviewed = question("soal");
+    reviewed["domain"] = json!("soshum");
+    assert!(
+        post(
+            format!("{base}/questions"),
+            json!({ "section_id": new, "id": id, "question": reviewed })
+        )
+        .await
+    );
+    assert!(post(format!("{base}/ready"), json!({})).await);
+    // Versi yang pernah dikerjakan siswa tetap LBI.
+    app.assert_database_has("content_sections", json!({ "id": old, "subtest_type": "lbi" }))
+        .await;
 }

@@ -100,6 +100,14 @@ export interface Notice {
     at: string;
 }
 
+export interface DomainResult {
+    domain: string;
+    correct: number;
+    wrong: number;
+    blank: number;
+    accuracy: number;
+}
+
 export interface SectionResult {
     subtest: string;
     correct: number;
@@ -107,9 +115,10 @@ export interface SectionResult {
     blank: number;
     accuracy: number | null;
     seconds: number;
+    domains: DomainResult[];
 }
 
-export interface ExamResult extends Omit<SectionResult, 'subtest'> {
+export interface ExamResult extends Omit<SectionResult, 'subtest' | 'domains'> {
     id: number;
     content_id: number;
     title: string;

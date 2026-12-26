@@ -66,10 +66,10 @@ async fn load_sections(version_id: u64) -> Result<Vec<Section>, AppError> {
     let rows = db::query!(
         "SELECT COALESCE(json_agg(json_build_object(
             'id', s.id, 'subtest', s.subtest_type, 'question_target', s.question_target,
-            'duration_minutes', s.duration_minutes,
+            'duration_minutes', s.duration_minutes, 'saintek_target', s.saintek_target,
             'questions', COALESCE((
                 SELECT json_agg(json_build_object(
-                    'id', q.id, 'kind', q.kind, 'topic', q.topic, 'difficulty', q.difficulty,
+                    'id', q.id, 'kind', q.kind, 'domain', q.domain, 'topic', q.topic, 'difficulty', q.difficulty,
                     'stimulus', q.stimulus, 'image_path', q.image_path, 'body', q.body,
                     'explanation', q.explanation, 'quick_trick', q.quick_trick,
                     'numeric_answer', q.numeric_answer, 'numeric_tolerance', q.numeric_tolerance,
@@ -94,7 +94,7 @@ async fn load_sections(version_id: u64) -> Result<Vec<Section>, AppError> {
 async fn load_question(id: u64) -> Result<Question, AppError> {
     let row = db::query!(
         "SELECT json_build_object(
-            'id', q.id, 'kind', q.kind, 'topic', q.topic, 'difficulty', q.difficulty,
+            'id', q.id, 'kind', q.kind, 'domain', q.domain, 'topic', q.topic, 'difficulty', q.difficulty,
             'stimulus', q.stimulus, 'image_path', q.image_path, 'body', q.body,
             'explanation', q.explanation, 'quick_trick', q.quick_trick,
             'numeric_answer', q.numeric_answer, 'numeric_tolerance', q.numeric_tolerance,
@@ -162,6 +162,7 @@ impl ContentRepository for PgContentRepository {
     async fn list(&self, filter: &ContentFilter) -> Result<Page<ContentListItem>, AppError> {
         let (q, pattern) = (filter.q.trim(), like(&filter.q));
         let (category, status, product) = (&filter.category, &filter.status, &filter.product);
+        let domain = &filter.domain;
         let offset = Page::<()>::offset(filter.page);
         let rows = db::query!(
             "WITH base AS (
@@ -175,7 +176,11 @@ impl ContentRepository for PgContentRepository {
                 WHERE ({q}::text = '' OR c.title ILIKE {pattern} OR c.code ILIKE {pattern})
                     AND ({status}::text = '' OR c.status = {status})
                     AND ({product}::text = '' OR ({product} = 'ada') = (p.id IS NOT NULL))
-            ), matched AS (SELECT * FROM base WHERE {category}::text = '' OR category = {category})
+            ), matched AS (SELECT * FROM base
+                WHERE ({category}::text = '' OR category = {category})
+                    AND ({domain}::text = '' OR EXISTS (SELECT 1 FROM questions x
+                        JOIN content_sections s ON s.id = x.section_id
+                        WHERE s.version_id = base.version_id AND x.domain = {domain})))
             SELECT json_build_object(
                 'total', (SELECT count(*) FROM matched),
                 'items', COALESCE((SELECT json_agg(t) FROM (
@@ -223,9 +228,11 @@ impl ContentRepository for PgContentRepository {
         for (position, section) in content.sections.iter().enumerate() {
             let (position, subtest) = (position as i32, section.subtest.as_str());
             let (target, minutes) = (section.question_target as i32, section.duration_minutes as i32);
+            let saintek = section.saintek_target.map(|count| count as i32);
             db::query!(
-                "INSERT INTO content_sections (version_id, subtest_type, position, question_target, duration_minutes)
-                 VALUES ({version_id}, {subtest}, {position}, {target}, {minutes})"
+                "INSERT INTO content_sections (version_id, subtest_type, position, question_target, duration_minutes,
+                    saintek_target)
+                 VALUES ({version_id}, {subtest}, {position}, {target}, {minutes}, {saintek})"
             )
             .insert()
             .await?;
@@ -255,12 +262,14 @@ impl ContentRepository for PgContentRepository {
                 subtest: section.subtest.as_str().into(),
                 question_target: section.question_target,
                 duration_minutes: section.duration_minutes,
+                saintek_target: section.saintek_target,
                 questions: section
                     .questions
                     .iter()
                     .map(|q| Slot {
                         id: q.id.unwrap_or_default(),
-                        complete: q.problems().is_empty(),
+                        complete: section.question_problems(q).is_empty(),
+                        domain: q.domain.map(|domain| domain.as_str().into()),
                     })
                     .collect(),
             })
@@ -281,11 +290,13 @@ impl ContentRepository for PgContentRepository {
         .update()
         .await?;
         for (position, section) in content.sections.iter().enumerate() {
-            let (section_id, position) = (section.id, position as i32);
+            let (section_id, position, subtest) = (section.id, position as i32, section.subtest.as_str());
             let (target, minutes) = (section.question_target as i32, section.duration_minutes as i32);
+            let saintek = section.saintek_target.map(|count| count as i32);
             db::query!(
                 "UPDATE content_sections
-                 SET position = {position}, question_target = {target}, duration_minutes = {minutes}
+                 SET position = {position}, subtest_type = {subtest}, question_target = {target},
+                    duration_minutes = {minutes}, saintek_target = {saintek}
                  WHERE id = {section_id}"
             )
             .update()
@@ -313,12 +324,14 @@ impl ContentRepository for PgContentRepository {
         let (stimulus, body, explanation) = (&q.stimulus, &q.body, &q.explanation);
         let (trick, image) = (&q.quick_trick, &q.image_path);
         let (answer, tolerance) = (q.numeric_answer, q.numeric_tolerance);
+        let domain = q.domain.map(|domain| domain.as_str());
         let saved = match id {
             Some(id) => {
                 db::query!(
                     "UPDATE questions SET kind = {kind}, topic = {topic}, difficulty = {difficulty},
                         stimulus = {stimulus}, body = {body}, explanation = {explanation}, quick_trick = {trick},
-                        image_path = {image}, numeric_answer = {answer}, numeric_tolerance = {tolerance}
+                        image_path = {image}, numeric_answer = {answer}, numeric_tolerance = {tolerance},
+                        domain = {domain}
                      WHERE id = {id} AND section_id = {section_id} RETURNING id"
                 )
                 .scalar::<u64>()
@@ -327,9 +340,10 @@ impl ContentRepository for PgContentRepository {
             None => {
                 db::query!(
                     "INSERT INTO questions (section_id, position, kind, topic, difficulty, stimulus, body, explanation,
-                        quick_trick, image_path, numeric_answer, numeric_tolerance)
+                        quick_trick, image_path, numeric_answer, numeric_tolerance, domain)
                      SELECT {section_id}, COALESCE(MAX(position) + 1, 0), {kind}, {topic}, {difficulty}, {stimulus},
-                        {body}, {explanation}, {trick}, {image}, {answer}::double precision, {tolerance}
+                        {body}, {explanation}, {trick}, {image}, {answer}::double precision, {tolerance},
+                        {domain}::varchar
                      FROM questions WHERE section_id = {section_id} RETURNING id"
                 )
                 .scalar::<u64>()
@@ -374,17 +388,18 @@ impl ContentRepository for PgContentRepository {
         let from = source.working_version.ok_or(AppError::NotFound)?;
         let to = new_version(to_content, source.transition_seconds).await?;
         db::query!(
-            "INSERT INTO content_sections (version_id, subtest_type, position, question_target, duration_minutes)
-             SELECT {to}, subtest_type, position, question_target, duration_minutes
+            "INSERT INTO content_sections (version_id, subtest_type, position, question_target, duration_minutes,
+                saintek_target)
+             SELECT {to}, subtest_type, position, question_target, duration_minutes, saintek_target
              FROM content_sections WHERE version_id = {from}"
         )
         .insert()
         .await?;
         db::query!(
             "INSERT INTO questions (section_id, position, kind, topic, difficulty, stimulus, body, explanation,
-                quick_trick, image_path, numeric_answer, numeric_tolerance)
+                quick_trick, image_path, numeric_answer, numeric_tolerance, domain)
              SELECT n.id, q.position, q.kind, q.topic, q.difficulty, q.stimulus, q.body, q.explanation,
-                q.quick_trick, q.image_path, q.numeric_answer, q.numeric_tolerance
+                q.quick_trick, q.image_path, q.numeric_answer, q.numeric_tolerance, q.domain
              FROM questions q
              JOIN content_sections o ON o.id = q.section_id AND o.version_id = {from}
              JOIN content_sections n ON n.version_id = {to} AND n.position = o.position"

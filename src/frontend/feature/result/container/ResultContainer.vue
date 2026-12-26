@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
 import { durasi, persen } from '@/lib/format';
-import { categoryLabel, subtestLabel } from '@/lib/subtest';
+import { categoryLabel, domainLabel, subtestLabel } from '@/lib/subtest';
 import type { ExamResult } from '@/repository/exam/dto';
 import HighlightTitle from '@/shared/component/HighlightTitle.vue';
 
@@ -55,18 +55,24 @@ const stats = computed(() => [
                     </tr>
                 </thead>
                 <tbody>
-                    <tr
-                        v-for="section in result.sections"
-                        :key="section.subtest"
-                        class="border-b border-gray-50 last:border-0"
-                    >
-                        <td class="py-3 pr-3 font-medium">{{ subtestLabel[section.subtest] }}</td>
-                        <td>{{ section.correct }}</td>
-                        <td>{{ section.wrong }}</td>
-                        <td>{{ section.blank }}</td>
-                        <td class="font-semibold">{{ persen(section.accuracy) }}</td>
-                        <td class="whitespace-nowrap">{{ durasi(section.seconds) }}</td>
-                    </tr>
+                    <template v-for="section in result.sections" :key="section.subtest">
+                        <tr class="border-t border-gray-50 first:border-0">
+                            <td class="py-3 pr-3 font-medium">{{ subtestLabel[section.subtest] }}</td>
+                            <td>{{ section.correct }}</td>
+                            <td>{{ section.wrong }}</td>
+                            <td>{{ section.blank }}</td>
+                            <td class="font-semibold">{{ persen(section.accuracy) }}</td>
+                            <td class="whitespace-nowrap">{{ durasi(section.seconds) }}</td>
+                        </tr>
+                        <tr v-for="item in section.domains" :key="item.domain" class="text-sm text-gray-600">
+                            <td class="pr-3 pb-3 pl-4">{{ domainLabel[item.domain] }}</td>
+                            <td class="pb-3">{{ item.correct }}</td>
+                            <td class="pb-3">{{ item.wrong }}</td>
+                            <td class="pb-3">{{ item.blank }}</td>
+                            <td class="pb-3">{{ persen(item.accuracy) }}</td>
+                            <td />
+                        </tr>
+                    </template>
                 </tbody>
             </table>
         </section>

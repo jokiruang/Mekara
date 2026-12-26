@@ -18,6 +18,7 @@ export function useControllerQuestion(content: EditorContent) {
     const loading = ref(false);
 
     const section = computed(() => sections.value[sectionIndex.value]);
+    const withDomain = computed(() => section.value.subtest === 'lip');
     const dirty = computed(() => JSON.stringify(question.value) !== saved.value);
     const position = computed(() => section.value.questions.findIndex((slot) => slot.id === questionId.value));
 
@@ -33,6 +34,7 @@ export function useControllerQuestion(content: EditorContent) {
     async function write(): Promise<boolean> {
         saving.value = true;
         const target = section.value;
+        const domain = question.value.domain;
         const snapshot = JSON.stringify(question.value);
         const result = await saveQuestion(content.id, target.id, questionId.value, question.value);
         saving.value = false;
@@ -44,8 +46,9 @@ export function useControllerQuestion(content: EditorContent) {
         const slot = target.questions.find((item) => item.id === result.id);
         if (slot) {
             slot.complete = complete;
+            slot.domain = domain;
         } else {
-            target.questions.push({ id: result.id, complete });
+            target.questions.push({ id: result.id, complete, domain });
             questionId.value = result.id;
         }
         saved.value = snapshot;
@@ -143,7 +146,9 @@ export function useControllerQuestion(content: EditorContent) {
         question,
         () => {
             clearTimeout(timer);
-            if (dirty.value && question.value.body.trim()) {
+            // Server menolak soal LIP tanpa domain, jadi simpan otomatis menunggu domainnya dipilih.
+            const ready = question.value.body.trim() && (!withDomain.value || question.value.domain);
+            if (dirty.value && ready) {
                 timer = setTimeout(() => void save(), AUTOSAVE_DELAY);
             }
         },
@@ -181,6 +186,7 @@ export function useControllerQuestion(content: EditorContent) {
         open,
         next,
         openSection,
+        withDomain,
         remove,
         attach,
         publish,

@@ -44,7 +44,8 @@ async function confirm() {
             <p class="text-gray-600">
                 Satu baris berisi satu soal, dan soal baru masuk setelah soal yang sudah ada. Untuk soal bergambar,
                 unggah ZIP berisi satu file CSV atau Excel beserta gambarnya, lalu tulis nama file gambar di kolom
-                <strong>gambar</strong>.
+                <strong>gambar</strong>. Soal LIP wajib mengisi kolom <strong>domain</strong> dengan saintek atau
+                soshum.
             </p>
             <p class="flex flex-wrap gap-x-4 gap-y-1 font-medium">
                 Unduh template:

@@ -1,5 +1,6 @@
 export type ContentCategory = 'latihan' | 'simulasi' | 'subtes';
 export type ContentStatus = 'draft' | 'ready' | 'archived';
+export type Domain = 'saintek' | 'soshum';
 export type QuestionKind = 'pg' | 'majemuk' | 'benar_salah' | 'isian_angka';
 
 export interface ContentRow {
@@ -19,6 +20,8 @@ export interface SectionConfig {
     subtest: string;
     question_target: number;
     duration_minutes: number;
+    /** Jumlah soal Saintek di LIP, sisanya Soshum. Kosong berarti bebas. */
+    saintek_target: number | null;
 }
 
 export interface ContentInfo {
@@ -34,6 +37,7 @@ export interface ContentInfo {
 export interface QuestionSlot {
     id: number;
     complete: boolean;
+    domain: Domain | null;
 }
 
 export interface EditorSection extends SectionConfig {
@@ -64,6 +68,7 @@ export interface Statement {
 
 export interface Question {
     kind: QuestionKind;
+    domain: Domain | null;
     topic: string;
     difficulty: 'mudah' | 'sedang' | 'sulit';
     stimulus: string;

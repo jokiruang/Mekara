@@ -3,11 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::backend::content::domain::{
-    AnswerOption, Difficulty, Question, QuestionKind, Statement, SubtestType, parse_number,
+    AnswerOption, Difficulty, Domain, Question, QuestionKind, Statement, SubtestType, parse_number,
 };
 
-/// `gambar` boleh tidak ada, supaya file dari template lama tetap terbaca.
-pub const HEADERS: [&str; 16] = [
+/// `gambar` dan `domain` boleh tidak ada, supaya file dari template lama tetap terbaca.
+pub const HEADERS: [&str; 17] = [
     "subtes",
     "tipe",
     "topik",
@@ -24,8 +24,12 @@ pub const HEADERS: [&str; 16] = [
     "pembahasan",
     "trik_cepat",
     "gambar",
+    "domain",
 ];
-const IMAGE: usize = 15;
+/// Banyak kolom di belakang yang boleh tidak ada.
+pub const OPTIONAL_COLUMNS: usize = 2;
+pub const IMAGE: usize = 15;
+const DOMAIN: usize = 16;
 pub const MAX_ROWS: usize = 500;
 
 /// Isi lembar pertama tanpa baris judul. Nomor baris mengikuti Excel supaya mudah dicari.
@@ -83,7 +87,7 @@ impl ParsedQuestion {
     pub fn build(&self) -> Result<(SubtestType, Question), Vec<String>> {
         let mut problems = Vec::new();
         let subtest = SubtestType::parse(&self.cell(0).to_lowercase())
-            .map_err(|_| problems.push("subtes harus pu, ppu, pbm, pk, lbi, lbe, atau pm".to_string()));
+            .map_err(|_| problems.push("subtes harus pu, ppu, pbm, pk, lip, lbe, atau pm".to_string()));
         let kind = QuestionKind::parse(&self.cell(1).to_lowercase())
             .map_err(|_| problems.push("tipe harus pg, majemuk, benar_salah, atau isian_angka".to_string()));
         let difficulty = match self.cell(3) {
@@ -91,7 +95,23 @@ impl ParsedQuestion {
             text => Difficulty::parse(&text.to_lowercase()),
         }
         .map_err(|_| problems.push("kesulitan harus mudah, sedang, atau sulit".to_string()));
-        let (Ok(subtest), Ok(kind), Ok(difficulty)) = (subtest, kind, difficulty) else {
+        let domain = match self.cell(DOMAIN) {
+            "" => Ok(None),
+            text => Domain::parse(&text.to_lowercase()).map(Some),
+        }
+        .map_err(|_| problems.push("domain harus saintek atau soshum".to_string()));
+        if let Ok(subtest) = subtest {
+            if subtest.is_retired() {
+                problems.push(
+                    "LBI sudah diganti LIP. Tinjau soalnya, lalu tulis lip di kolom subtes dan isi domain".to_string(),
+                );
+            } else if subtest.has_domain() && domain == Ok(None) {
+                problems.push("soal LIP wajib punya domain: saintek atau soshum".to_string());
+            } else if !subtest.has_domain() && matches!(domain, Ok(Some(_))) {
+                problems.push("domain hanya untuk soal LIP, kosongkan kolomnya".to_string());
+            }
+        }
+        let (Ok(subtest), Ok(kind), Ok(difficulty), Ok(domain)) = (subtest, kind, difficulty, domain) else {
             return Err(problems);
         };
 
@@ -101,6 +121,7 @@ impl ParsedQuestion {
         let mut question = Question {
             id: None,
             kind,
+            domain,
             topic: self.cell(2).to_string(),
             difficulty,
             stimulus: self.cell(4).to_string(),
@@ -250,6 +271,27 @@ mod tests {
         assert!(accepted.is_empty());
         assert_eq!(preview.rows[0].row, 7);
         assert!(!preview.rows[1].problems.is_empty());
+    }
+
+    #[test]
+    fn domain_wajib_untuk_lip_dan_dilarang_untuk_subtes_lain() {
+        for (subtest, domain, accepted) in [
+            ("lip", "Saintek", true),
+            ("LIP", "soshum", true),
+            ("lip", "", false),
+            ("lip", "campuran", false),
+            ("lbi", "", false),
+            ("lbi", "saintek", false),
+            ("pu", "", true),
+            ("pu", "saintek", false),
+        ] {
+            let mut cells = row("pg", ["a", "b", "", "", ""], "A");
+            cells[0] = subtest.into();
+            cells.extend([String::new(), domain.into()]);
+            let sheet = file(vec![(2, cells)]);
+            let (preview, _) = parse_rows(&sheet, &[SubtestType::Pu, SubtestType::Lip, SubtestType::Lbi]);
+            assert_eq!(preview.valid == 1, accepted, "{subtest} {domain}");
+        }
     }
 
     #[test]

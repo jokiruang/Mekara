@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import type { EditorContent } from '@/repository/content/dto';
@@ -8,6 +8,7 @@ import PageTitle from '@/shared/component/PageTitle.vue';
 import ProblemList from '@/shared/component/ProblemList.vue';
 import ImportDialog from '../component/ImportDialog.vue';
 import QuestionForm from '../component/QuestionForm.vue';
+import { domainOptions } from '../data';
 import { useControllerQuestion } from '../util/use-controller-question';
 
 const props = defineProps<{ content: EditorContent }>();
@@ -27,12 +28,23 @@ const {
     open,
     next,
     openSection,
+    withDomain,
     remove,
     attach,
     publish,
 } = useControllerQuestion(props.content);
 
 const importing = ref(false);
+const domain = ref('');
+const domainFilters = [{ value: '', label: 'Semua' }, ...domainOptions, { value: 'none', label: 'Belum dipilih' }];
+/** Nomor soal tetap nomor aslinya walau daftarnya disaring. */
+const slots = computed(() =>
+    section.value.questions
+        .map((slot, index) => ({ ...slot, index }))
+        .filter((slot) => !withDomain.value || !domain.value || (slot.domain ?? 'none') === domain.value),
+);
+const countOf = (value: string) =>
+    section.value.questions.filter((slot) => !value || (slot.domain ?? 'none') === value).length;
 // Konten subtes hanya punya satu subtes, jadi nomor berikutnya selalu tampil dan tombol tambah tidak perlu.
 const single = props.content.category === 'subtes';
 const active = 'border-blue-600 bg-blue-50';
@@ -74,18 +86,31 @@ const idle = 'border-gray-100 hover:bg-gray-50';
                 {{ item.subtest.toUpperCase() }}
             </button>
         </div>
+        <div v-if="withDomain" role="group" aria-label="Saring domain" class="flex flex-wrap gap-2">
+            <button
+                v-for="item in domainFilters"
+                :key="item.value"
+                type="button"
+                class="rounded-md border px-3 py-1.5"
+                :class="domain === item.value ? active : idle"
+                :aria-pressed="domain === item.value"
+                @click="domain = item.value"
+            >
+                {{ item.label }} ({{ countOf(item.value) }})
+            </button>
+        </div>
         <div class="flex flex-wrap gap-2">
             <button
-                v-for="(slot, index) in section.questions"
+                v-for="slot in slots"
                 :key="slot.id"
                 type="button"
                 class="relative size-11 rounded-lg border font-medium"
                 :class="slot.id === questionId ? active : idle"
                 :aria-current="slot.id === questionId"
-                :aria-label="`Soal ${index + 1}${slot.complete ? '' : ', belum lengkap'}`"
+                :aria-label="`Soal ${slot.index + 1}${slot.complete ? '' : ', belum lengkap'}`"
                 @click="open(slot.id)"
             >
-                {{ number(index) }}
+                {{ number(slot.index) }}
                 <span v-if="!slot.complete" class="absolute top-1 right-1 size-1.5 rounded-full bg-red-400" />
             </button>
             <button
@@ -113,10 +138,13 @@ const idle = 'border-gray-100 hover:bg-gray-50';
         <p class="text-xs text-gray-400">
             Soal {{ questionId ? position + 1 : `${section.questions.length + 1} (baru)` }} ·
             {{ section.questions.length }} dari target {{ section.question_target }} soal
+            <template v-if="withDomain && section.saintek_target !== null">
+                · {{ section.saintek_target }} Saintek, {{ section.question_target - section.saintek_target }} Soshum
+            </template>
         </p>
         <p v-if="loading" class="py-20 text-center text-gray-400">Memuat soal...</p>
         <form v-else class="flex flex-col gap-6" @submit.prevent="save">
-            <QuestionForm v-model="question" :uploading="uploading" @attach="attach" />
+            <QuestionForm v-model="question" :uploading="uploading" :with-domain="withDomain" @attach="attach" />
             <ProblemList :problems="problems" />
             <div class="flex flex-wrap gap-4">
                 <BaseButton variant="outline" icon="delete" @click="remove">{{

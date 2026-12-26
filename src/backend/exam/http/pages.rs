@@ -16,7 +16,7 @@ use crate::backend::accounts::infrastructure::models::User;
 use crate::backend::catalog::http::favorite_products;
 use crate::backend::content::application::PublishedContent;
 use crate::backend::content::infrastructure::{PgContentRepository, image_bytes};
-use crate::backend::exam::application::{Attempt, ExamRepository};
+use crate::backend::exam::application::{Attempt, ExamRepository, domain_scores};
 use crate::backend::exam::domain::{MAX_ATTEMPTS, accuracy};
 use crate::backend::exam::infrastructure::{MaterialQuestion, MaterialSection, PgExamRepository, material_pdf};
 use crate::shared::AppError;
@@ -76,6 +76,8 @@ pub async fn result(Params(id): Params<u64>, Authenticated(user): Authenticated<
     let attempt = or_abort(finished(id, user.id).await)?;
     let versions = or_abort(PgContentRepository.version(attempt.version_id).await)?;
     let scores = or_abort(PgExamRepository.scores(id).await)?;
+    let answers = or_abort(PgExamRepository.answers(id).await)?;
+    let excluded = or_abort(PgExamRepository.excluded(attempt.version_id).await)?;
     let (mut correct, mut wrong, mut blank, mut spent) = (0, 0, 0, 0);
     let mut sections = Vec::with_capacity(scores.len());
     for score in &scores {
@@ -92,12 +94,12 @@ pub async fn result(Params(id): Params<u64>, Authenticated(user): Authenticated<
             .unwrap_or(0)
             .max(0);
         spent += seconds;
-        let subtest = versions
-            .iter()
-            .find(|s| s.id == Some(score.section_id))
-            .map(|s| s.subtest.as_str());
+        let section = versions.iter().find(|s| s.id == Some(score.section_id));
+        let domains = section
+            .map(|s| domain_scores(s, &answers, &excluded))
+            .unwrap_or_default();
         sections.push(json!({
-            "subtest": subtest, "correct": score.correct, "wrong": score.wrong, "blank": score.blank,
+            "subtest": section.map(|s| s.subtest.as_str()), "domains": domains, "correct": score.correct, "wrong": score.wrong, "blank": score.blank,
             "accuracy": accuracy(score.correct, score.correct + score.wrong + score.blank), "seconds": seconds,
         }));
     }

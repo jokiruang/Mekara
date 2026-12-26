@@ -1,4 +1,4 @@
-import { subtestLabel } from '@/lib/subtest';
+import { activeSubtestLabel, domainLabel, subtestLabel } from '@/lib/subtest';
 import type {
     ContentCategory,
     ContentInfo,
@@ -38,21 +38,22 @@ export const productOptions: Option[] = [
 ];
 
 export const subtests = subtestLabel;
-export const subtestOptions = toOptions(subtests);
+export const subtestOptions = toOptions(activeSubtestLabel);
+export const domainOptions = toOptions(domainLabel);
 
 const defaults: Record<string, [number, number]> = {
     pu: [30, 30],
     ppu: [20, 15],
     pbm: [20, 25],
     pk: [20, 20],
-    lbi: [30, 42],
+    lip: [30, 42],
     lbe: [20, 20],
     pm: [20, 43],
 };
 
 export function defaultSection(subtest: string): SectionConfig {
     const [question_target, duration_minutes] = defaults[subtest];
-    return { id: null, subtest, question_target, duration_minutes };
+    return { id: null, subtest, question_target, duration_minutes, saintek_target: null };
 }
 
 export const defaultSections = (category: ContentCategory): SectionConfig[] =>
@@ -79,6 +80,7 @@ export const difficultyOptions = toOptions({ mudah: 'Mudah', sedang: 'Sedang', s
 
 export const emptyQuestion = (): Question => ({
     kind: 'pg',
+    domain: null,
     topic: '',
     difficulty: 'sedang',
     stimulus: '',

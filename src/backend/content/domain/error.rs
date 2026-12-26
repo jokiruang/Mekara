@@ -14,6 +14,12 @@ pub enum ContentError {
     Frozen,
     #[error("susunan subtes tidak sesuai kategori")]
     InvalidSections,
+    #[error("LBI sudah diganti LIP. Pakai subtes LIP")]
+    RetiredSubtest,
+    #[error("domain soal LIP wajib dipilih: Saintek atau Soshum")]
+    MissingDomain,
+    #[error("jumlah soal Saintek tidak boleh melebihi jumlah soal LIP")]
+    InvalidDomainMix,
 }
 
 impl From<ContentError> for AppError {

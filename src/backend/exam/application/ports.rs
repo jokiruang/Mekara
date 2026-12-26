@@ -52,6 +52,16 @@ pub struct SectionScore {
     pub blank: i64,
 }
 
+/// Nilai satu domain LIP di dalam satu percobaan.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct DomainScore {
+    pub domain: &'static str,
+    pub correct: i64,
+    pub wrong: i64,
+    pub blank: i64,
+    pub accuracy: Option<f64>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AttemptRow {
     pub id: u64,

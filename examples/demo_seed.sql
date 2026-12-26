@@ -19,7 +19,7 @@ FROM generate_series(1, 500) n;
 DO $$
 DECLARE
   item RECORD; subtest TEXT; content BIGINT; version BIGINT; section BIGINT; question BIGINT; pos INT; n INT; total INT;
-  seven TEXT[] := ARRAY['pu','ppu','pbm','pk','lbi','lbe','pm'];
+  seven TEXT[] := ARRAY['pu','ppu','pbm','pk','lip','lbe','pm'];
 BEGIN
   FOR item IN SELECT * FROM (VALUES
       ('LAT-001','Latihan Lengkap 1','latihan',seven,20), ('LAT-002','Latihan Lengkap 2','latihan',seven,20),
@@ -36,7 +36,7 @@ BEGIN
       INSERT INTO content_sections (version_id,subtest_type,position,duration_minutes,question_target)
       VALUES (version,subtest,pos,30,item.questions) RETURNING id INTO section;
       FOR n IN 0 .. item.questions - 1 LOOP
-        INSERT INTO questions (section_id,position,kind,stimulus,body,explanation,quick_trick,numeric_answer,topic)
+        INSERT INTO questions (section_id,position,kind,stimulus,body,explanation,quick_trick,numeric_answer,topic,domain)
         VALUES (section,n,(ARRAY['pg','majemuk','benar_salah','isian_angka'])[n % 4 + 1],
           CASE WHEN n % 4 = 0 THEN E'| Bulan | Penjualan |\n| Januari | 120 |\n| Februari | 150 |' ELSE '' END,
           CASE n % 4 WHEN 0 THEN 'Berapa persen kenaikan penjualan dari Januari ke Februari?'
@@ -45,7 +45,8 @@ BEGIN
                      ELSE 'Hitung nilai $\frac{5}{2}$ dalam bentuk desimal.' END,
           'Hitung selisihnya, lalu bagi dengan nilai awal: $\frac{30}{120} = 25\%$.',
           CASE WHEN n % 2 = 0 THEN 'Coret opsi yang jauh dari perkiraan kasar.' END,
-          CASE WHEN n % 4 = 3 THEN 2.5 END, 'Contoh') RETURNING id INTO question;
+          CASE WHEN n % 4 = 3 THEN 2.5 END, 'Contoh',
+          CASE WHEN subtest = 'lip' THEN (ARRAY['saintek','soshum'])[n % 2 + 1] END) RETURNING id INTO question;
         IF n % 4 = 0 THEN
           INSERT INTO question_options (question_id,label,body,is_correct) VALUES
             (question,'A','15%',false),(question,'B','25%',true),(question,'C','30%',false),(question,'D','35%',false),(question,'E','40%',false);

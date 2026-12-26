@@ -28,7 +28,20 @@ async fn halaman_publik_punya_metadata_pencarian(app: Application) {
 
     let sitemap = app.get("/sitemap.xml").await;
     sitemap.assert_ok();
-    assert!(sitemap.text().contains(&format!("/catalog/{id}</loc>")));
+    let xml = sitemap.text();
+    let entry = xml
+        .split("<url>")
+        .find(|entry| entry.contains(&format!("/catalog/{id}</loc>")))
+        .expect("produk terbit ada di sitemap");
+    let lastmod = entry
+        .split("<lastmod>")
+        .nth(1)
+        .and_then(|rest| rest.split("</lastmod>").next())
+        .expect("produk punya lastmod");
+    assert_eq!(lastmod.len(), "2026-12-26T00:00:00+00:00".len());
+    assert!(lastmod.contains('T'));
+    assert!(entry.contains("<priority>0.8</priority>"));
+    assert!(xml.contains("<priority>1.0</priority>"));
 }
 
 #[laravel::test]
