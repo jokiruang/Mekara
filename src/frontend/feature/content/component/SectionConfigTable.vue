@@ -38,12 +38,12 @@ function drop(target: number) {
             <div
                 v-for="(section, index) in sections"
                 :key="section.subtest"
-                class="flex items-center justify-between gap-3"
+                class="flex flex-wrap items-center justify-between gap-3"
                 :class="{ 'opacity-40': dragged === index }"
                 @dragover.prevent
                 @drop="drop(index)"
             >
-                <div class="flex min-w-0 items-center gap-2">
+                <div class="flex min-w-0 flex-1 items-center gap-2">
                     <button
                         type="button"
                         draggable="true"
@@ -84,6 +84,42 @@ function drop(target: number) {
                             class="field font-normal"
                         />
                     </span>
+                </div>
+                <div v-if="section.subtest === 'lip'" class="w-full rounded-lg bg-gray-50 p-3 font-normal">
+                    <label class="flex items-center gap-2">
+                        <input
+                            type="checkbox"
+                            class="size-4 accent-blue-600"
+                            :checked="section.saintek_target !== null"
+                            @change="section.saintek_target = section.saintek_target === null ? 0 : null"
+                        />
+                        Atur jumlah soal Saintek dan Soshum
+                    </label>
+                    <div v-if="section.saintek_target !== null" class="mt-3 flex flex-wrap items-center gap-3">
+                        <label class="flex items-center gap-2">
+                            Saintek
+                            <span class="w-20">
+                                <input
+                                    v-model.number="section.saintek_target"
+                                    type="number"
+                                    min="0"
+                                    :max="section.question_target"
+                                    required
+                                    class="field"
+                                />
+                            </span>
+                        </label>
+                        <span>Soshum {{ Math.max(0, section.question_target - Number(section.saintek_target)) }}</span>
+                    </div>
+                    <p v-else class="mt-1 text-xs text-gray-600">Campurannya bebas selama tiap soal punya domain.</p>
+                </div>
+                <div v-else-if="section.subtest === 'lbi'" class="w-full rounded-lg bg-yellow-50 p-3 font-normal">
+                    <p>
+                        LBI sudah diganti LIP. Setelah diubah, tinjau dan pilih domain tiap soal sebelum ditandai Siap.
+                    </p>
+                    <button type="button" class="mt-2 font-medium text-blue-600" @click="section.subtest = 'lip'">
+                        Ubah ke LIP
+                    </button>
                 </div>
             </div>
             <label v-if="withTransition" class="flex items-center justify-between border-t border-gray-100 pt-3">
