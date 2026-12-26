@@ -13,7 +13,7 @@ defineProps<{
 </script>
 
 <template>
-    <StudentLayout :title="content.title"
+    <StudentLayout
         ><TryoutDetailContainer
             :content="content"
             :sections="sections"

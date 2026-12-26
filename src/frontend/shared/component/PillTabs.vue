@@ -36,7 +36,7 @@ onBeforeUnmount(() => observer?.disconnect());
         ref="root"
         role="group"
         :aria-label="label"
-        class="relative -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:gap-4"
+        class="relative isolate -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:gap-4"
     >
         <span
             v-if="thumb"

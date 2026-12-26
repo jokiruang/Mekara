@@ -1,5 +1,7 @@
 use super::members::{MemberRepository, Profile};
-use crate::backend::accounts::domain::{AccountStatus, REFERRAL_SOURCES, Role, check_admin_change, check_profile};
+use crate::backend::accounts::domain::{
+    AccountStatus, REFERRAL_SOURCES, Role, check_admin_change, check_demotion, check_profile,
+};
 use crate::shared::AppError;
 
 pub struct ManageMembers<'a, R> {
@@ -39,6 +41,15 @@ impl<'a, R: MemberRepository> ManageMembers<'a, R> {
         self.apply(id, status).await
     }
 
+    /// Jalankan di dalam transaksi, supaya dua penurunan bersamaan tidak menghabiskan Superadmin.
+    pub async fn demote(&self, id: u64) -> Result<(), AppError> {
+        let superadmins = self.members.active_superadmins().await?;
+        let target = self.members.lock(id).await?;
+        check_demotion(&target, superadmins).map_err(AppError::invalid)?;
+        self.members.demote(&target).await?;
+        self.members.end_sessions(id).await
+    }
+
     async fn apply(&self, id: u64, status: AccountStatus) -> Result<(), AppError> {
         self.members.set_status(id, status).await?;
         if !status.is_active() {
@@ -55,12 +66,11 @@ impl<'a, R: MemberRepository> ManageMembers<'a, R> {
         self.members.save_profile(id, profile).await
     }
 
-    pub async fn onboard(&self, id: u64, profile: &Profile<'_>, source: &str, note: &str) -> Result<(), AppError> {
+    pub async fn onboard(&self, id: u64, profile: &Profile<'_>, source: &str) -> Result<(), AppError> {
         if !REFERRAL_SOURCES.contains(&source) {
             return Err(AppError::invalid("Pilih dari mana kamu mengetahui Mekara."));
         }
         self.update_profile(id, profile).await?;
-        let note: String = note.trim().chars().take(150).collect();
-        self.members.onboard(id, source, &note).await
+        self.members.onboard(id, source).await
     }
 }

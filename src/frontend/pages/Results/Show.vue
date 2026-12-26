@@ -7,5 +7,5 @@ defineProps<{ result: ExamResult }>();
 </script>
 
 <template>
-    <StudentLayout title="Hasil Tryout"><ResultContainer :result="result" /></StudentLayout>
+    <StudentLayout><ResultContainer :result="result" /></StudentLayout>
 </template>

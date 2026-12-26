@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { reactive, ref } from 'vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
 import FormField from '@/components/ui/FormField.vue';
 import { saveOnboarding } from '@/repository/student/action';
@@ -9,7 +10,7 @@ import ProblemList from '@/shared/component/ProblemList.vue';
 import { sourceOptions } from '../data';
 
 const props = defineProps<{ name: string }>();
-const form = reactive({ name: props.name, school: '', domicile: '', source: '', note: '' });
+const form = reactive({ name: props.name, school: '', domicile: '', source: '' });
 const busy = ref(false);
 const problems = ref<string[]>([]);
 
@@ -19,7 +20,7 @@ async function submit() {
     busy.value = false;
     problems.value = result.problems;
     if (result.ok) {
-        router.visit('/dashboard');
+        router.visit('/my-tryouts');
     }
 }
 </script>
@@ -43,20 +44,19 @@ async function submit() {
                     placeholder="Kota atau kabupaten"
             /></FormField>
             <FormField label="Dari mana kamu mengetahui Mekara?">
-                <select v-model="form.source" required class="neo-field">
-                    <option value="" disabled>Pilih salah satu</option>
-                    <option v-for="option in sourceOptions" :key="option.value" :value="option.value">
-                        {{ option.label }}
-                    </option>
-                </select>
+                <span class="relative block">
+                    <select v-model="form.source" required class="neo-field appearance-none pr-10">
+                        <option value="" disabled>Pilih salah satu</option>
+                        <option v-for="option in sourceOptions" :key="option.value" :value="option.value">
+                            {{ option.label }}
+                        </option>
+                    </select>
+                    <AppIcon
+                        name="chevron-down"
+                        class="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2"
+                    />
+                </span>
             </FormField>
-            <FormField label="Catatan (opsional)"
-                ><input
-                    v-model="form.note"
-                    maxlength="200"
-                    class="neo-field"
-                    placeholder="Misalnya nama akun atau temanmu"
-            /></FormField>
             <ProblemList :problems="problems" />
             <NeoButton type="submit" class="self-end" :busy="busy">Simpan dan Lanjut</NeoButton>
         </form>

@@ -92,6 +92,7 @@ async function start() {
                     <NeoButton
                         v-if="downloadable"
                         :href="`/my-tryouts/${content.id}/material`"
+                        external
                         variant="white"
                         icon="download"
                         >Download Materi</NeoButton

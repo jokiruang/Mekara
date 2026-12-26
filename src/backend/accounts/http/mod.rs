@@ -8,16 +8,20 @@ mod student;
 mod superadmin;
 
 use laravel::auth::{Auth, Authenticate, RedirectIfAuthenticated};
+use laravel::head::{Head, Robots};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::backend::accounts::infrastructure::models::User;
-pub use middleware::require_role;
+pub use middleware::{require_role, resume_internal_session};
 pub use operator::{CONFIRMED_AT, Operator, write_log};
 pub use student::require_student;
 
 pub fn login_routes(route: &mut Router) {
-    route.get("/login", home::login).middleware(RedirectIfAuthenticated);
+    route
+        .get("/login", home::login)
+        .middleware(RedirectIfAuthenticated)
+        .with_head(Head::new().title("Masuk").robots([Robots::NoIndex, Robots::Follow]));
     route
         .get("/auth/{provider}/redirect", google_login::redirect)
         .middleware(RedirectIfAuthenticated);
@@ -30,9 +34,13 @@ pub fn login_routes(route: &mut Router) {
 }
 
 pub fn student_routes(route: &mut Router) {
-    route.get("/onboarding", student::onboarding);
+    route
+        .get("/onboarding", student::onboarding)
+        .with_head(Head::new().title("Lengkapi Profil"));
     route.post("/api/onboarding", student::save_onboarding);
-    route.get("/profile", student::profile);
+    route
+        .get("/profile", student::profile)
+        .with_head(Head::new().title("Profil Saya"));
     route.post("/api/profile", student::save_profile);
     route.post("/logout", logout::logout);
 }
@@ -46,11 +54,15 @@ pub fn admin_routes(route: &mut Router) {
 }
 
 pub fn superadmin_routes(route: &mut Router) {
-    route.get("/users", superadmin::users);
+    route
+        .get("/users", superadmin::users)
+        .with_head(Head::new().title("User Management"));
     route.get("/api/users/{id}", superadmin::user);
     route.post("/api/users/{id}/status", superadmin::user_status);
     route.post("/api/users/{id}/delete", superadmin::delete_user);
-    route.get("/admins", superadmin::admins);
+    route
+        .get("/admins", superadmin::admins)
+        .with_head(Head::new().title("Admin Management"));
     route.post("/api/admins/{id}/status", superadmin::admin_status);
     route.post("/api/invitations", superadmin::invite);
     route.post("/api/invitations/{id}/revoke", superadmin::revoke);

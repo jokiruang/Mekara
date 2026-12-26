@@ -5,7 +5,7 @@ use laravel::{db, storage};
 use crate::backend::content::application::MediaLibrary;
 use crate::shared::AppError;
 
-const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024;
 
 /// Berkas di disk privat. Dibuka lewat URL sementara.
 pub struct MediaStore;
@@ -17,7 +17,7 @@ pub struct StoredMedia {
 }
 
 /// Jenis gambar dibaca dari isi berkas, bukan dari nama atau header kiriman browser.
-fn sniff(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+pub(super) fn sniff(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     match bytes {
         [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => Some(("image/png", "png")),
         [0xff, 0xd8, 0xff, ..] => Some(("image/jpeg", "jpg")),
@@ -31,7 +31,11 @@ impl MediaStore {
         if file.size() > MAX_IMAGE_BYTES {
             return Err(AppError::invalid("Ukuran gambar maksimal 2 MB."));
         }
-        let bytes = file.bytes().await.map_err(AppError::system)?;
+        self.put(directory, file.bytes().await.map_err(AppError::system)?.to_vec())
+            .await
+    }
+
+    async fn put(&self, directory: &str, bytes: Vec<u8>) -> Result<StoredMedia, AppError> {
         let Some((mime, extension)) = sniff(&bytes) else {
             return Err(AppError::invalid("Berkas harus gambar PNG, JPG, atau WebP."));
         };
@@ -57,6 +61,12 @@ impl MediaLibrary for MediaStore {
             .await?
             .unwrap_or(false))
     }
+
+    async fn store(&self, bytes: Vec<u8>, by: u64) -> Result<String, AppError> {
+        let media = self.put("media", bytes).await?;
+        self.register(&media, by).await?;
+        Ok(media.path)
+    }
 }
 
 pub async fn signed_url(path: Option<&str>, minutes: i64) -> Option<String> {
@@ -66,6 +76,14 @@ pub async fn signed_url(path: Option<&str>, minutes: i64) -> Option<String> {
         .inspect_err(|error| tracing::warn!(%error, "URL berkas tidak bisa dibuat"))
         .ok()
         .map(|url| url.to_string())
+}
+
+pub async fn image_bytes(path: Option<&str>) -> Option<Vec<u8>> {
+    storage::get(path?)
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "gambar soal tidak bisa dibaca"))
+        .ok()
+        .map(|bytes| bytes.to_vec())
 }
 
 #[cfg(test)]

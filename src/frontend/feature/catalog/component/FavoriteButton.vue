@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { router, usePage } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import StarToggle from '@/components/ui/StarToggle.vue';
+import { usePopup } from '@/hooks/use-popup';
 import { toggleProductFavorite } from '@/repository/store/action';
 import type { StoreProduct } from '@/repository/store/dto';
 
 const props = defineProps<{ product: StoreProduct }>();
 const active = ref(props.product.favorite);
 const page = usePage();
+const popup = usePopup();
 
 async function toggle() {
     if (page.props.auth.user?.role !== 'user') {
-        router.visit('/login');
+        popup.open('masuk');
         return;
     }
     active.value = !active.value;
@@ -22,13 +24,5 @@ async function toggle() {
 </script>
 
 <template>
-    <button
-        type="button"
-        :aria-label="`Favoritkan ${product.name}`"
-        :aria-pressed="active"
-        class="flex w-[47px] shrink-0 items-center justify-center rounded-lg border border-r-2 border-b-2 border-gray-800 bg-white hover:bg-gray-50"
-        @click="toggle"
-    >
-        <AppIcon :name="active ? 'star' : 'star-outline'" :class="{ 'text-yellow-200': active }" />
-    </button>
+    <StarToggle :active="active" :label="`Favoritkan ${product.name}`" class="size-[45px]" @toggle="toggle" />
 </template>

@@ -43,7 +43,7 @@ async function submit() {
         text="Klaim kamu akan divalidasi oleh Admin dalam waktu 24 jam. Jika setelah 24 jam belum ada konfirmasi, silakan hubungi Service Center melalui WhatsApp."
     >
         <p class="font-medium">{{ claim.product_name }} ({{ claim.code }})</p>
-        <NeoButton href="/dashboard">Ke Dashboard</NeoButton>
+        <NeoButton href="/my-tryouts">Buka Paket Saya</NeoButton>
     </CenteredMessage>
     <CenteredMessage
         v-else-if="claim?.status === 'approved'"

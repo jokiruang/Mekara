@@ -2,10 +2,8 @@ import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { useListQuery } from '@/hooks/use-list-query';
 import { changeProduct } from '@/repository/product/action';
-import type { ProductRow } from '@/repository/product/dto';
+import type { ProductChange, ProductRow } from '@/repository/product/dto';
 import type { ApiResult, RowAction } from '@/types';
-
-type Change = 'publish' | 'unpublish' | 'archive' | 'duplicate';
 
 export function useControllerProduct(filters: Record<string, string>) {
     const { query, goTo } = useListQuery('/admin/superadmin/products', filters, ['products']);
@@ -21,10 +19,10 @@ export function useControllerProduct(filters: Record<string, string>) {
     }
 
     function actions(row: ProductRow): RowAction[] {
-        const run = (change: Change) => () => void changeProduct(row.id, change).then(done);
+        const run = (change: ProductChange) => () => void changeProduct(row.id, change).then(done);
         const duplicate = { label: 'Duplikat', icon: 'copy', run: run('duplicate') };
         if (row.status === 'archived') {
-            return [duplicate];
+            return [{ label: 'Batal arsip', icon: 'unarchive', run: run('unarchive') }, duplicate];
         }
         return [
             { label: 'Edit', icon: 'edit', run: () => router.visit(`/admin/superadmin/products/${row.id}/edit`) },

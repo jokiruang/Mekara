@@ -48,12 +48,13 @@ const EXEMPT_PREFIXES: [&str; 7] = [
 ];
 
 fn is_exempt(path: &str) -> bool {
-    matches!(path, "/admin" | "/login") || EXEMPT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
+    matches!(path, "/admin" | "/login" | "/robots.txt" | "/sitemap.xml")
+        || EXEMPT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
 }
 
-/// Tautan yang tetap aktif di footer halaman Proses Pengembangan.
+/// Tautan yang tetap aktif di footer halaman Proses Pengembangan. Ditampilkan tanpa menu situs.
 fn is_open_while_coming_soon(path: &str) -> bool {
-    matches!(path, "/support" | "/info/tentang")
+    path == "/info/tentang"
 }
 
 #[cfg(test)]
@@ -90,6 +91,7 @@ mod tests {
             "/admin/superadmin",
             "/auth/google/callback",
             "/webhooks/midtrans",
+            "/robots.txt",
             "/build/app.js",
             "/exam/12",
             "/api/attempts/12/answers",
@@ -100,11 +102,10 @@ mod tests {
     }
 
     #[test]
-    fn bantuan_dan_tentang_hanya_terbuka_saat_coming_soon() {
-        for path in ["/support", "/info/tentang"] {
-            assert_eq!(COMING_SOON.closure_for(path), None, "{path}");
-            assert_eq!(MAINTENANCE.closure_for(path), Some(Closure::Maintenance), "{path}");
-        }
+    fn tentang_hanya_terbuka_saat_coming_soon() {
+        assert_eq!(COMING_SOON.closure_for("/info/tentang"), None);
+        assert_eq!(COMING_SOON.closure_for("/support"), Some(Closure::ComingSoon));
+        assert_eq!(MAINTENANCE.closure_for("/info/tentang"), Some(Closure::Maintenance));
     }
 
     #[test]

@@ -10,5 +10,5 @@ defineProps<{
 </script>
 
 <template>
-    <StudentLayout title="Pembahasan"><ReviewContainer :attempt="attempt" :sections="sections" /></StudentLayout>
+    <StudentLayout><ReviewContainer :attempt="attempt" :sections="sections" /></StudentLayout>
 </template>

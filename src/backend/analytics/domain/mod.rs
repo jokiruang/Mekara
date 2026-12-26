@@ -48,7 +48,7 @@ impl Period {
 
 /// Persentase. `None` (N/A) bila pembaginya nol.
 pub fn ratio(part: i64, whole: i64) -> Option<f64> {
-    (whole > 0).then(|| part as f64 / whole as f64 * 100.0)
+    (whole > 0).then_some(part as f64 / whole as f64 * 100.0)
 }
 
 #[cfg(test)]

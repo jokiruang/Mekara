@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { usePopup } from '@/hooks/use-popup';
 import { useSocials } from '@/hooks/use-socials';
 import BrandLogo from '@/shared/component/BrandLogo.vue';
 import FooterLink from './FooterLink.vue';
 import { seriesName, seriesOrder } from './studentData';
 
 defineProps<{ barOnly?: boolean; openLinks?: string[] }>();
+const popup = usePopup();
 const socials = useSocials();
 </script>
 
@@ -23,8 +25,9 @@ const socials = useSocials();
                             :aria-label="`${social.name} Mekara`"
                             :title="social.name"
                             class="flex size-10 items-center justify-center rounded-lg border border-gray-100 bg-white transition-colors duration-200 hover:border-blue-600 hover:bg-blue-50"
-                            ><img :src="social.icon" alt=""
-                        /></a>
+                        >
+                            <img :src="social.icon" alt="" />
+                        </a>
                     </li>
                 </ul>
             </div>
@@ -42,7 +45,9 @@ const socials = useSocials();
                 <nav aria-label="Bantuan" class="flex flex-col gap-2">
                     <p class="mb-1 font-semibold">Bantuan</p>
                     <FooterLink href="/#faq" :open-links="openLinks">Pertanyaan Umum (FAQ)</FooterLink>
-                    <FooterLink href="/support" :open-links="openLinks">Hubungi Kami</FooterLink>
+                    <button type="button" class="text-left hover:text-blue-600" @click="popup.open('hubungi')">
+                        Hubungi Kami
+                    </button>
                 </nav>
                 <nav aria-label="Informasi" class="flex flex-col gap-2">
                     <p class="mb-1 font-semibold">Informasi</p>

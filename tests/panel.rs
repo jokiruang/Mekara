@@ -51,7 +51,7 @@ async fn semua_halaman_panel_terbuka_sesuai_role(app: Application) {
         let expected = if restricted.contains(path) { 403 } else { 200 };
         open(&admin).await.assert_status(expected);
     }
-    for path in ["/", "/catalog", "/support", "/login"] {
+    for path in ["/", "/catalog", "/info/tentang", "/login"] {
         app.get(path).await.assert_ok();
     }
 }
@@ -148,7 +148,7 @@ async fn akun_dan_undangan(app: Application) {
     .await;
     assert_eq!(suspended["ok"], true);
     let fresh = User::find(siswa.id).await.unwrap().unwrap();
-    app.get("/dashboard").acting_as(&fresh).await.assert_status(403);
+    app.get("/my-tryouts").acting_as(&fresh).await.assert_status(403);
 
     app.get(format!("{base}/users/{}", siswa.id).as_str())
         .acting_as(&superadmin)
@@ -232,13 +232,46 @@ async fn export_butuh_alasan_dan_hanya_sekali_unduh(app: Application) {
 #[laravel::test]
 async fn siswa_baru_wajib_onboarding(app: Application) {
     let user = User::factory().create().await.unwrap();
-    app.get("/dashboard")
+    app.get("/my-tryouts")
         .acting_as(&user)
         .await
         .assert_redirect_to("/onboarding");
-    let body = json!({ "name": "Siswa", "school": "SMA 1", "domicile": "Malang", "source": "teman", "note": "" });
+    let body = json!({ "name": "Siswa", "school": "SMA 1", "domicile": "Malang", "source": "threads" });
     let saved = app.post("/api/onboarding").json(body).acting_as(&user).await;
     assert_eq!(saved.json()["ok"], true);
-    app.assert_database_has("users", json!({ "id": user.id, "referral_source": "teman" }))
+    app.assert_database_has("users", json!({ "id": user.id, "referral_source": "threads" }))
+        .await;
+}
+
+#[laravel::test]
+async fn superadmin_bisa_diturunkan_dari_server_kecuali_yang_terakhir(app: Application) {
+    let (first, second) = (user_with_role("SuperAdmin").await, user_with_role("SuperAdmin").await);
+
+    app.command(&format!("accounts:make-user {}", first.email))
+        .await
+        .assert_successful();
+    app.assert_database_has("users", json!({ "id": first.id, "role": "user" }))
+        .await;
+    app.assert_database_has("activity_logs", json!({ "action": "admin.demote" }))
+        .await;
+    let demoted = User::find(first.id).await.unwrap().unwrap();
+    app.get("/admin")
+        .acting_as(&demoted)
+        .with_session(internal_session())
+        .await
+        .assert_status(403);
+
+    for email in [&second.email, &first.email, "tidak-ada@example.com"] {
+        app.command(&format!("accounts:make-user {email}"))
+            .await
+            .assert_failed();
+    }
+    app.assert_database_has("users", json!({ "id": second.id, "role": "SuperAdmin" }))
+        .await;
+
+    app.command(&format!("accounts:make-superadmin {}", first.email))
+        .await
+        .assert_successful();
+    app.assert_database_has("users", json!({ "id": first.id, "role": "SuperAdmin" }))
         .await;
 }

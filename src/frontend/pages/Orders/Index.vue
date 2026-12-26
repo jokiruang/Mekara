@@ -7,5 +7,5 @@ defineProps<{ orders: StudentOrder[] }>();
 </script>
 
 <template>
-    <StudentLayout title="Riwayat Pembelian"><OrderListContainer :orders="orders" /></StudentLayout>
+    <StudentLayout><OrderListContainer :orders="orders" /></StudentLayout>
 </template>

@@ -11,6 +11,7 @@ name = "app"
 
 [dependencies]
 calamine = "0.40.0"
+comemo = "0.5"
 csv = "1"
 laravel-rust = { version = "0.4", features = ["database-postgres", "redis", "sqs", "s3"] }
 mimalloc = "0.1"
@@ -21,6 +22,12 @@ sha2 = "0.11.3"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync"] }
 tracing = "0.1"
+tylax = { version = "0.3", default-features = false }
+typst = "0.15"
+typst-assets = { version = "0.15", features = ["fonts"] }
+typst-layout = "0.15"
+typst-pdf = "0.15"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros"] }

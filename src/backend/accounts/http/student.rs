@@ -17,8 +17,6 @@ struct OnboardingInput {
     school: String,
     domicile: String,
     source: String,
-    #[serde(default)]
-    note: String,
 }
 
 #[derive(Deserialize)]
@@ -52,7 +50,7 @@ pub async fn require_student(auth: Auth<User>, request: Request, next: Next) -> 
 
 pub async fn onboarding(Authenticated(user): Authenticated<User>) -> Response {
     if user.onboarded_at.is_some() {
-        return Redirect::to("/dashboard").into_response();
+        return Redirect::to("/my-tryouts").into_response();
     }
     let name = user.name.clone();
     inertia::render("Onboarding/Index", props! { name }).into_response()
@@ -70,7 +68,7 @@ pub async fn save_onboarding(
     };
     let members = ManageMembers::new(&PgMemberRepository);
     respond(
-        atomic(members.onboard(user.id, &profile, &input.source, &input.note))
+        atomic(members.onboard(user.id, &profile, &input.source))
             .await
             .map(|()| ApiResult::ok(user.id)),
     )

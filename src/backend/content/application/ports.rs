@@ -48,12 +48,17 @@ pub struct ContentUsage {
     pub id: u64,
     pub title: String,
     pub deletable: bool,
+    pub archived: bool,
+    /// Alasan tidak bisa dihapus. Kosong bila bisa.
+    pub reason: String,
 }
 
 #[derive(Debug, Default, Serialize)]
 pub struct BulkSummary {
     pub deletable: Vec<String>,
     pub archivable: Vec<String>,
+    /// Sudah diarsipkan dan tidak bisa dihapus.
+    pub kept: Vec<String>,
 }
 
 pub trait ContentRepository: Send + Sync {
@@ -76,6 +81,9 @@ pub trait ContentRepository: Send + Sync {
     fn publish(&self, id: u64) -> impl Future<Output = Result<(), AppError>> + Send;
     fn copy_version(&self, from_content: u64, to_content: u64) -> impl Future<Output = Result<(), AppError>> + Send;
     fn archive(&self, id: u64) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// Kembali ke Siap bila pernah terbit, selain itu ke Draft.
+    fn unarchive(&self, id: u64) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// Ikut mengeluarkan konten dari produknya.
     fn delete(&self, id: u64) -> impl Future<Output = Result<(), AppError>> + Send;
     fn usage(&self, ids: &[u64]) -> impl Future<Output = Result<Vec<ContentUsage>, AppError>> + Send;
     fn save_import(
@@ -108,4 +116,6 @@ pub struct Published {
 
 pub trait MediaLibrary: Send + Sync {
     fn exists(&self, path: &str) -> impl Future<Output = Result<bool, AppError>> + Send;
+    /// Simpan gambar soal dan kembalikan path-nya.
+    fn store(&self, bytes: Vec<u8>, by: u64) -> impl Future<Output = Result<String, AppError>> + Send;
 }

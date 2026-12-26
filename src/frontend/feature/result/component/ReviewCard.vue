@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
 import NeoButton from '@/components/ui/NeoButton.vue';
+import StarToggle from '@/components/ui/StarToggle.vue';
 import { toggleFavorite } from '@/repository/exam/action';
 import type { ReviewQuestion } from '@/repository/exam/dto';
 import QuestionView from '@/shared/question/QuestionView.vue';
@@ -41,15 +41,7 @@ async function mark() {
             <span v-if="!hideStatus" class="rounded-full px-3 py-1 text-xs font-semibold" :class="status.tone">{{
                 status.text
             }}</span>
-            <button
-                type="button"
-                :aria-pressed="favorite"
-                aria-label="Simpan soal ke favorit"
-                class="rounded-lg border border-r-2 border-b-2 border-gray-800 p-2 hover:bg-gray-50"
-                @click="mark"
-            >
-                <AppIcon :name="favorite ? 'star' : 'star-outline'" :class="{ 'text-yellow-200': favorite }" />
-            </button>
+            <StarToggle :active="favorite" label="Simpan soal ke favorit" class="size-10" @toggle="mark" />
         </div>
         <QuestionView
             :question="question"

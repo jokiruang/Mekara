@@ -1,0 +1,20 @@
+TEMPLATE IMPORT SOAL + GAMBAR MEKARA
+
+Isi ZIP:
+  soal.csv    satu baris untuk satu soal (boleh diganti file .xlsx, tapi cukup satu file)
+  gambar/     semua gambar soal
+
+Cara pakai:
+1. Buka soal.csv, hapus baris contoh, lalu isi soalmu. Jangan ubah judul kolom.
+2. Taruh gambar di folder gambar/. Format PNG, JPG, atau WebP, maksimal 2 MB per gambar.
+3. Tulis nama file gambarnya di kolom "gambar", lengkap dengan akhirannya. Contoh: grafik-1.png
+   Soal tanpa gambar: kosongkan kolom "gambar".
+4. Jadikan ZIP lagi, lalu unggah lewat tombol Import di halaman soal. Maksimal 50 MB dan 500 soal.
+
+Isi kolom:
+  subtes      pu, ppu, pbm, pk, lbi, lbe, atau pm. Harus ada di tryout yang sedang dibuka.
+  tipe        pg, majemuk, benar_salah, atau isian_angka
+  kesulitan   mudah, sedang, atau sulit (kosong berarti sedang)
+  opsi_a..e   pilihan jawaban. Untuk benar_salah, isi dengan pernyataannya.
+  kunci       pg: B | majemuk: A,C | benar_salah: B,S,B | isian_angka: 2,5
+  toleransi   hanya untuk isian_angka

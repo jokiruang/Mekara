@@ -3,6 +3,7 @@ mod pages;
 mod room;
 
 use laravel::auth::Auth;
+use laravel::head::Head;
 use laravel::http::middleware::Throttle;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
@@ -24,14 +25,27 @@ fn now() -> i64 {
 
 /// Dipasang di dalam grup siswa.
 pub fn routes(route: &mut Router) {
-    route.get("/dashboard", pages::dashboard);
-    route.get("/my-tryouts", pages::owned);
+    // Isinya sudah menyatu dengan Paket Saya. Alamat lama tetap jalan.
+    route.get("/dashboard", async || Redirect::to("/my-tryouts"));
+    route
+        .get("/my-tryouts", pages::owned)
+        .with_head(Head::new().title("Paket Saya"));
     route.get("/my-tryouts/{id}", pages::detail);
-    route.get("/my-tryouts/{id}/material", pages::material);
-    route.get("/results/{id}", pages::result);
-    route.get("/results/{id}/review", pages::review);
-    route.get("/performance", pages::performance);
-    route.get("/favorites", pages::favorites);
+    route
+        .get("/my-tryouts/{id}/material", pages::material)
+        .middleware(Throttle::per_minute(10).bucket("material"));
+    route
+        .get("/results/{id}", pages::result)
+        .with_head(Head::new().title("Hasil Tryout"));
+    route
+        .get("/results/{id}/review", pages::review)
+        .with_head(Head::new().title("Pembahasan"));
+    route
+        .get("/performance", pages::performance)
+        .with_head(Head::new().title("Performance Tracker"));
+    route
+        .get("/favorites", pages::favorites)
+        .with_head(Head::new().title("Favorit"));
     route.post("/api/favorites/{question}", pages::toggle_favorite);
 
     route.get("/exam/{id}", room::show);

@@ -65,6 +65,14 @@ impl<'a, R: ProductRepository> CatalogService<'a, R> {
         self.repo.set_status(id, ProductStatus::Archived).await
     }
 
+    /// Tidak langsung dijual lagi. Superadmin menerbitkannya sendiri setelah isinya dicek.
+    pub async fn unarchive(&self, id: u64) -> Result<(), AppError> {
+        if self.repo.lock(id).await?.status != ProductStatus::Archived {
+            return Err(AppError::invalid("Produk ini tidak sedang diarsipkan."));
+        }
+        self.repo.set_status(id, ProductStatus::Unpublished).await
+    }
+
     /// Isinya tidak ikut disalin karena satu konten hanya boleh ada di satu produk.
     pub async fn duplicate(&self, id: u64, by: u64) -> Result<u64, AppError> {
         let source = self.repo.lock(id).await?;

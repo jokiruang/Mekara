@@ -10,13 +10,13 @@ use crate::backend::accounts::infrastructure::models::User;
 use crate::backend::content::application::{ContentFilter, ContentRepository, ContentService};
 use crate::backend::content::domain::{Category, ContentStatus, Question, Section};
 use crate::backend::content::infrastructure::{
-    MediaStore, PgContentRepository, read_sheet, signed_url, template, template_csv,
+    MediaStore, PgContentRepository, read_import, signed_url, template, template_csv, template_zip,
 };
 use crate::shared::AppError;
 use crate::shared::http::{ApiResult, body, or_abort, respond};
 
 const MAX_BULK: usize = 100;
-const MAX_IMPORT_BYTES: u64 = 5 * 1024 * 1024;
+pub const MAX_IMPORT_MB: usize = 50;
 
 fn service() -> ContentService<'static, PgContentRepository, MediaStore> {
     ContentService::new(&PgContentRepository, &MediaStore)
@@ -188,6 +188,20 @@ pub async fn archive(Params(id): Params<u64>, auth: Auth<User>, request: Request
         .await
 }
 
+pub async fn unarchive(
+    Params(id): Params<u64>,
+    auth: Auth<User>,
+    request: Request,
+) -> laravel::Result<Json<ApiResult>> {
+    let operator = Operator::from(&auth, &request).await?;
+    operator
+        .run(operator.entry("content.unarchive").on("content", id), async {
+            service().unarchive(id).await?;
+            Ok(ApiResult::ok(id))
+        })
+        .await
+}
+
 fn check_bulk(ids: &[u64]) -> Result<(), AppError> {
     if ids.is_empty() || ids.len() > MAX_BULK {
         return Err(AppError::invalid(format!("Pilih 1 sampai {MAX_BULK} data.")));
@@ -295,15 +309,15 @@ pub async fn import(
     let operator = Operator::from(&auth, &request).await?;
     respond(
         async {
-            if file.size() > MAX_IMPORT_BYTES {
-                return Err(AppError::invalid("Ukuran file maksimal 5 MB."));
+            if file.size() > (MAX_IMPORT_MB * 1024 * 1024) as u64 {
+                return Err(AppError::invalid(format!("Ukuran file maksimal {MAX_IMPORT_MB} MB.")));
             }
             let bytes = file.bytes().await.map_err(AppError::system)?.to_vec();
-            let sheet = tokio::task::spawn_blocking(move || read_sheet(bytes))
+            let import = tokio::task::spawn_blocking(move || read_import(bytes))
                 .await
                 .map_err(AppError::system)??;
             let name: String = file.client_name().chars().take(200).collect();
-            ApiResult::data(service().preview_import(id, &name, sheet, operator.actor.id).await?)
+            ApiResult::data(service().preview_import(id, &name, import, operator.actor.id).await?)
         }
         .await,
     )
@@ -332,6 +346,13 @@ pub async fn import_template() -> laravel::Result<Download> {
 
 pub async fn import_template_csv() -> laravel::Result<Download> {
     Ok(Download::new("template-soal-mekara.csv", template_csv()?))
+}
+
+pub async fn import_template_zip() -> laravel::Result<Download> {
+    Ok(Download::new(
+        "template-soal-gambar-mekara.zip",
+        or_abort(template_zip())?,
+    ))
 }
 
 pub async fn upload(
