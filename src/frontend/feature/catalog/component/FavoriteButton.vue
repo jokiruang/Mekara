@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import StarToggle from '@/components/ui/StarToggle.vue';
 import { usePopup } from '@/hooks/use-popup';
 import { toggleProductFavorite } from '@/repository/store/action';
 import type { StoreProduct } from '@/repository/store/dto';
@@ -24,13 +24,5 @@ async function toggle() {
 </script>
 
 <template>
-    <button
-        type="button"
-        :aria-label="`Favoritkan ${product.name}`"
-        :aria-pressed="active"
-        class="flex size-[45px] shrink-0 items-center justify-center rounded-lg border border-r-2 border-b-2 border-gray-800 bg-white hover:bg-gray-50"
-        @click="toggle"
-    >
-        <AppIcon :name="active ? 'star' : 'star-outline'" :class="{ 'text-yellow-200': active }" />
-    </button>
+    <StarToggle :active="active" :label="`Favoritkan ${product.name}`" class="size-[45px]" @toggle="toggle" />
 </template>

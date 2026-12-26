@@ -78,6 +78,14 @@ pub async fn signed_url(path: Option<&str>, minutes: i64) -> Option<String> {
         .map(|url| url.to_string())
 }
 
+pub async fn image_bytes(path: Option<&str>) -> Option<Vec<u8>> {
+    storage::get(path?)
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "gambar soal tidak bisa dibaca"))
+        .ok()
+        .map(|bytes| bytes.to_vec())
+}
+
 #[cfg(test)]
 mod tests {
     use super::sniff;

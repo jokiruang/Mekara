@@ -31,7 +31,9 @@ pub fn routes(route: &mut Router) {
         .get("/my-tryouts", pages::owned)
         .with_head(Head::new().title("Paket Saya"));
     route.get("/my-tryouts/{id}", pages::detail);
-    route.get("/my-tryouts/{id}/material", pages::material);
+    route
+        .get("/my-tryouts/{id}/material", pages::material)
+        .middleware(Throttle::per_minute(10).bucket("material"));
     route
         .get("/results/{id}", pages::result)
         .with_head(Head::new().title("Hasil Tryout"));
