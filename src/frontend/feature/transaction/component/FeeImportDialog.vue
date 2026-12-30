@@ -44,7 +44,7 @@ async function submit() {
     <BaseModal title="Import biaya payment gateway" @close="emit('close')">
         <form class="mt-3 flex flex-col gap-5" @submit.prevent="submit">
             <p class="text-gray-600">
-                Salin nomor transaksi dan biayanya dari laporan settlement Midtrans. Satu baris satu transaksi.
+                Salin nomor transaksi dan biayanya dari laporan settlement DOKU. Satu baris satu transaksi.
             </p>
             <FormField label="Nomor transaksi dan biaya" hint="Biaya dalam rupiah tanpa titik.">
                 <textarea v-model="text" required rows="8" class="field" placeholder="TRX-20261223-ABC123, 49" />

@@ -143,7 +143,7 @@ async fn transactions(filters: &HashMap<String, String>) -> Result<Table, AppErr
         "Biaya",
         "Status",
         "Akses",
-        "Referensi Midtrans",
+        "Referensi DOKU",
     ];
     Ok((headers, rows))
 }

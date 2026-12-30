@@ -20,9 +20,9 @@ const run = (reason: string) => refundPayment(props.transaction.id, amount.value
 
 <template>
     <ConfirmDialog
-        title="Refund transaksi"
+        title="Catat refund"
         :message="`Sisa yang bisa direfund ${rupiah(remaining)}. Refund penuh mencabut akses dari pembelian ini.`"
-        confirm-label="Refund"
+        confirm-label="Catat Refund"
         with-reason
         danger
         :run="run"
@@ -33,10 +33,10 @@ const run = (reason: string) => refundPayment(props.transaction.id, amount.value
             ><input v-model.number="amount" type="number" min="1" :max="remaining" required class="field"
         /></FormField>
         <FormField
-            label="Bukti transfer manual"
-            hint="Kosongkan kalau refund lewat Midtrans. Isi nomor referensi kalau uang dikembalikan manual."
+            label="Nomor bukti refund"
+            hint="Kembalikan uangnya dulu lewat transfer atau tiket ke DOKU, lalu isi nomor referensinya."
         >
-            <input v-model="reference" maxlength="100" class="field" />
+            <input v-model="reference" required maxlength="100" class="field" />
         </FormField>
     </ConfirmDialog>
 </template>

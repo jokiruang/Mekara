@@ -31,7 +31,7 @@ export const faqs = [
     },
     {
         question: 'Bagaimana cara membayar?',
-        answer: 'Pembayaran memakai QRIS, jadi bisa lewat aplikasi bank atau dompet digital mana pun. QR berlaku 15 menit dan akses aktif otomatis setelah pembayaran terverifikasi.',
+        answer: 'Pembayaran diproses oleh DOKU. Metode yang tersedia dan batas waktunya tampil di halaman bayar. Akses aktif otomatis setelah pembayaran terverifikasi.',
     },
     {
         question: 'Apakah skornya skor resmi UTBK?',

@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -45,7 +46,10 @@ pub struct OrderView {
     pub refunded_idr: i64,
     pub status: String,
     pub access_status: String,
-    pub qr_url: Option<String>,
+    /// Isi QRIS. Gambarnya dibuat di browser.
+    pub qr_content: Option<String>,
+    /// Halaman bayar DOKU Checkout.
+    pub payment_url: Option<String>,
     pub created_at: String,
     pub expires_at: String,
     pub paid_at: Option<String>,
@@ -63,7 +67,9 @@ pub struct Order {
     pub status: String,
     pub access_status: String,
     pub is_overdue: bool,
+    pub expires_at: Timestamp,
     pub has_charge: bool,
+    pub provider_reference: Option<String>,
     /// Refund yang berhasil ditambah yang masih diproses.
     pub reserved_refund_idr: i64,
     pub succeeded_refund_idr: i64,
@@ -77,18 +83,14 @@ pub struct NewOrder<'a> {
     pub amount_idr: i64,
     pub content_ids: &'a [u64],
     pub idempotency_key: &'a str,
+    pub payable_minutes: i32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Refund {
     pub id: u64,
     pub order_id: u64,
-    pub idempotency_key: String,
     pub amount_idr: i64,
-    pub method: String,
-    pub reason: String,
-    pub status: String,
-    pub requested_by: u64,
 }
 
 pub struct NewRefund<'a> {
@@ -96,8 +98,8 @@ pub struct NewRefund<'a> {
     pub idempotency_key: &'a str,
     pub amount_idr: i64,
     pub reason: &'a str,
-    /// Nomor bukti transfer. Terisi berarti uang dikembalikan manual, bukan lewat Midtrans.
-    pub reference: Option<&'a str>,
+    /// Nomor bukti pengembalian uang: transfer manual atau tiket refund DOKU.
+    pub reference: &'a str,
     pub by: u64,
 }
 
@@ -112,6 +114,7 @@ pub trait OrderRepository: Send + Sync {
     fn pending(&self, user_id: u64, product_id: u64) -> impl Future<Output = Result<Option<Order>, AppError>> + Send;
     fn find(&self, id: u64) -> impl Future<Output = Result<Order, AppError>> + Send;
     fn lock(&self, id: u64) -> impl Future<Output = Result<Order, AppError>> + Send;
+    /// `invoice` boleh nomor dari kita atau nomor referensi dari DOKU.
     fn id_of(&self, invoice: &str) -> impl Future<Output = Result<Option<u64>, AppError>> + Send;
     fn insert(&self, order: &NewOrder<'_>) -> impl Future<Output = Result<u64, AppError>> + Send;
     fn save_charge(&self, order_id: u64, charge: &Charge) -> impl Future<Output = Result<(), AppError>> + Send;
@@ -126,55 +129,43 @@ pub trait OrderRepository: Send + Sync {
 
     fn refund_by_key(&self, key: &str) -> impl Future<Output = Result<Option<Refund>, AppError>> + Send;
     fn insert_refund(&self, refund: &NewRefund<'_>) -> impl Future<Output = Result<u64, AppError>> + Send;
-    fn refund(&self, id: u64) -> impl Future<Output = Result<Refund, AppError>> + Send;
-    fn pending_refund(&self, order_id: u64) -> impl Future<Output = Result<Option<Refund>, AppError>> + Send;
-    fn finish_refund(&self, id: u64, succeeded: bool) -> impl Future<Output = Result<(), AppError>> + Send;
 
-    /// Order yang perlu ditengok penjadwal: lewat waktu, akses tertunda, atau refund menggantung.
+    /// Order yang perlu ditengok penjadwal: belum dibayar atau akses tertunda.
     fn unsettled(&self) -> impl Future<Output = Result<Vec<u64>, AppError>> + Send;
     fn save_fee(&self, invoice: &str, fee_idr: i64, by: u64) -> impl Future<Output = Result<bool, AppError>> + Send;
 }
 
 pub struct ChargeRequest<'a> {
+    pub order_id: u64,
     pub invoice: &'a str,
     pub amount_idr: i64,
-    pub product_name: &'a str,
+    pub expires_at: Timestamp,
 }
 
 #[derive(Debug, Clone)]
-pub struct Charge {
-    pub reference: String,
-    pub qr_url: String,
+pub enum Charge {
+    Qris { reference: String, qr_content: String },
+    Checkout { payment_url: String },
 }
 
-/// Kabar dari Midtrans yang asalnya sudah diverifikasi.
+/// Kabar dari DOKU yang asalnya sudah diverifikasi.
 #[derive(Debug, Clone)]
 pub struct ProviderEvent {
     pub invoice: String,
     pub status: ProviderStatus,
     pub raw_status: String,
     pub amount_idr: Option<i64>,
-    pub refunded_idr: Option<i64>,
     pub payload: Value,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum RefundOutcome {
-    Succeeded,
-    Rejected(String),
-    /// Tidak ada jawaban pasti. Refund tetap `pending` dan dicek ulang dengan kunci yang sama.
-    Unknown,
-}
-
 pub trait PaymentGateway: Send + Sync {
+    /// Lama order baru bisa dibayar.
+    fn payable_minutes(&self) -> i32;
     fn charge(&self, request: ChargeRequest<'_>) -> impl Future<Output = Result<Charge, AppError>> + Send;
-    /// `None` berarti Midtrans belum mengenal order ini.
-    fn status(&self, invoice: &str) -> impl Future<Output = Result<Option<ProviderEvent>, AppError>> + Send;
-    fn refund(
+    /// `reference` hanya dimiliki order QRIS. `None` berarti DOKU belum mengenal order ini.
+    fn status(
         &self,
         invoice: &str,
-        key: &str,
-        amount_idr: i64,
-        reason: &str,
-    ) -> impl Future<Output = Result<RefundOutcome, AppError>> + Send;
+        reference: Option<&str>,
+    ) -> impl Future<Output = Result<Option<ProviderEvent>, AppError>> + Send;
 }

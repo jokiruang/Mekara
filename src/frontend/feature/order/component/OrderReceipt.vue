@@ -12,7 +12,7 @@ const rows = computed(() => [
     ['Pembeli', page.props.auth.user?.name],
     ['Produk', props.order.product_name],
     ['Waktu pembayaran', waktu(props.order.paid_at)],
-    ['Metode', 'QRIS'],
+    ['Metode', props.order.payment_url ? 'DOKU Checkout' : 'QRIS'],
     ['Status', orderStatus[props.order.status].label],
     ['Total', rupiah(props.order.amount_idr)],
     ...(props.order.refunded_idr ? [['Refund', rupiah(props.order.refunded_idr)]] : []),

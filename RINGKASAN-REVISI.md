@@ -7,14 +7,7 @@ Path di bawah dihitung dari `src/`, kecuali disebut lain. `fe` = `src/frontend`,
 
 ## Yang perlu kamu lakukan
 
-1. **Midtrans production belum bisa kupastikan.** `/srv/mekara/production/.env` hanya bisa dibaca root. Jalankan di server:
-
-   ```sh
-   sudo grep -E '^MIDTRANS_PRODUCTION=' /srv/mekara/production/.env
-   sudo awk -F= '/^MIDTRANS_SERVER_KEY=/{print (length($2)>2?"terisi":"KOSONG")}' /srv/mekara/production/.env
-   ```
-
-   Aktif kalau baris pertama `true` dan key-nya terisi dengan Server Key **production** dari dashboard Midtrans.
+1. **Pembayaran pindah dari Midtrans ke DOKU.** Isi semua `DOKU_*` (daftarnya di `.env.example`) di `.env` lokal dan server. Lokal dan staging memakai key sandbox dengan `false`, production memakai key production dengan `true`. URL notifikasinya `/webhooks/doku`. `DOKU_MODE=checkout` (bawaan) memakai halaman bayar DOKU dan cukup Client ID dan Secret Key. Ganti ke `qris` setelah QRIS disetujui dan Merchant ID terisi.
 2. **Jalankan migrasi** (`laravel migrate`) di lokal dan saat deploy. Ada satu migrasi baru untuk pilihan "tahu Mekara dari mana".
 3. **Google Search Console:** pilih tipe Domain, verifikasi lewat TXT di DNS Hostinger, lalu kirim `https://mekarasnbt.my.id/sitemap.xml`. Google baru bisa mengindeks setelah coming soon dimatikan, karena sekarang semua halaman membalas 503.
 

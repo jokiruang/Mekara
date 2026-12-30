@@ -1,6 +1,4 @@
-use super::ports::{
-    ChargeRequest, NewOrder, NewRefund, Order, OrderRepository, PaymentGateway, ProviderEvent, Refund, RefundOutcome,
-};
+use super::ports::{ChargeRequest, NewOrder, NewRefund, Order, OrderRepository, PaymentGateway, ProviderEvent};
 use crate::backend::access::application::{AccessRepository, AccessService};
 use crate::backend::billing::domain::{OrderStatus, ProviderStatus, check_refund};
 use crate::backend::catalog::application::ProductRepository;
@@ -90,11 +88,12 @@ impl<'a, O: OrderRepository, G: PaymentGateway, A: AccessRepository, P: ProductR
                 amount_idr: offer.price_idr,
                 content_ids: &offer.content_ids,
                 idempotency_key: key,
+                payable_minutes: self.gateway.payable_minutes(),
             })
             .await
     }
 
-    /// Minta QR kalau order belum punya. Nomor invoice yang sama tidak bisa ditagih dua kali di Midtrans.
+    /// Minta tagihan ke DOKU kalau order belum punya.
     pub async fn ensure_charged(&self, order_id: u64) -> Result<(), AppError> {
         let order = self.orders.find(order_id).await?;
         if order.has_charge || order.is_overdue || status_of(&order)? != OrderStatus::Pending {
@@ -103,15 +102,16 @@ impl<'a, O: OrderRepository, G: PaymentGateway, A: AccessRepository, P: ProductR
         let charge = self
             .gateway
             .charge(ChargeRequest {
+                order_id,
                 invoice: &order.invoice,
                 amount_idr: order.amount_idr,
-                product_name: &order.product_name,
+                expires_at: order.expires_at,
             })
             .await?;
         self.orders.save_charge(order_id, &charge).await
     }
 
-    /// Terapkan kabar dari Midtrans. Baris order dikunci, jadi notifikasi kembar diproses satu per satu.
+    /// Terapkan kabar dari DOKU. Baris order dikunci, jadi notifikasi kembar diproses satu per satu.
     pub async fn settle(&self, event: &ProviderEvent) -> Result<&'static str, AppError> {
         atomic(async {
             let Some(id) = self.orders.id_of(&event.invoice).await? else {
@@ -127,11 +127,8 @@ impl<'a, O: OrderRepository, G: PaymentGateway, A: AccessRepository, P: ProductR
 
     async fn apply(&self, order: &Order, event: &ProviderEvent) -> Result<&'static str, AppError> {
         if event.status == ProviderStatus::Paid && event.amount_idr != Some(order.amount_idr) {
-            tracing::error!(invoice = %order.invoice, "nominal dari Midtrans tidak sama dengan order");
+            tracing::error!(invoice = %order.invoice, "nominal dari DOKU tidak sama dengan order");
             return Ok("amount_mismatch");
-        }
-        if event.status == ProviderStatus::Refunded {
-            return self.apply_refund(order, event.refunded_idr).await;
         }
         match status_of(order)?.next(event.status) {
             Some(OrderStatus::Paid) => {
@@ -168,44 +165,22 @@ impl<'a, O: OrderRepository, G: PaymentGateway, A: AccessRepository, P: ProductR
         Ok(())
     }
 
-    async fn apply_refund(&self, order: &Order, total: Option<i64>) -> Result<&'static str, AppError> {
-        let Some(refund) = self.orders.pending_refund(order.id).await? else {
-            return Ok("ignored");
-        };
-        let expected = order.succeeded_refund_idr + refund.amount_idr;
-        if refund.method != "provider" || total.is_some_and(|total| total < expected) {
-            return Ok("ignored");
-        }
-        self.complete_refund(order, &refund).await?;
-        Ok("refunded")
-    }
-
-    async fn complete_refund(&self, order: &Order, refund: &Refund) -> Result<(), AppError> {
-        self.orders.finish_refund(refund.id, true).await?;
-        if order.succeeded_refund_idr + refund.amount_idr >= order.amount_idr {
-            AccessService::new(self.access)
-                .revoke_purchase(order.id, Some(refund.requested_by), "Refund penuh")
-                .await?;
-            self.orders.set_access(order.id, "revoked").await?;
-        }
-        Ok(())
-    }
-
-    /// Tahap 1 refund: catat niatnya. Dipanggil di dalam transaksi bersama log.
-    pub async fn request_refund(&self, request: &NewRefund<'_>) -> Result<u64, AppError> {
+    /// Catat uang yang sudah dikembalikan. API refund DOKU hanya mendukung sebagian bank dan dompet digital,
+    /// jadi uangnya dikembalikan di luar aplikasi dan di sini hanya dicatat. Dipanggil di dalam transaksi bersama log.
+    pub async fn record_refund(&self, request: &NewRefund<'_>) -> Result<(), AppError> {
         valid_key(request.idempotency_key)?;
+        if request.reference.is_empty() {
+            return Err(AppError::invalid("Nomor bukti pengembalian uang wajib diisi."));
+        }
         let order = self.orders.lock(request.order_id).await?;
         if let Some(existing) = self.orders.refund_by_key(request.idempotency_key).await? {
             return if existing.order_id == request.order_id && existing.amount_idr == request.amount_idr {
-                Ok(existing.id)
+                Ok(())
             } else {
                 Err(AppError::invalid(
                     "Idempotency-Key ini sudah dipakai untuk refund lain.",
                 ))
             };
-        }
-        if self.orders.pending_refund(order.id).await?.is_some() {
-            return Err(AppError::invalid("Masih ada refund yang diproses untuk transaksi ini."));
         }
         check_refund(
             status_of(&order)?,
@@ -214,60 +189,19 @@ impl<'a, O: OrderRepository, G: PaymentGateway, A: AccessRepository, P: ProductR
             request.amount_idr,
         )
         .map_err(AppError::invalid)?;
-        self.orders.insert_refund(request).await
+        self.orders.insert_refund(request).await?;
+        if order.succeeded_refund_idr + request.amount_idr >= order.amount_idr {
+            AccessService::new(self.access)
+                .revoke_purchase(order.id, Some(request.by), "Refund penuh")
+                .await?;
+            self.orders.set_access(order.id, "revoked").await?;
+        }
+        Ok(())
     }
 
-    /// Tahap 2 refund: jalankan di luar transaksi. Aman diulang karena kunci ke Midtrans selalu sama.
-    pub async fn execute_refund(&self, refund_id: u64) -> Result<(), AppError> {
-        let refund = self.orders.refund(refund_id).await?;
-        if refund.status != "pending" {
-            return Ok(());
-        }
-        let order = self.orders.find(refund.order_id).await?;
-        let outcome = if refund.method == "manual" {
-            RefundOutcome::Succeeded
-        } else {
-            self.gateway
-                .refund(
-                    &order.invoice,
-                    &refund.idempotency_key,
-                    refund.amount_idr,
-                    &refund.reason,
-                )
-                .await?
-        };
-        let rejected = match &outcome {
-            RefundOutcome::Unknown => {
-                return Err(AppError::invalid("Midtrans belum menjawab. Refund akan dicek ulang."));
-            }
-            RefundOutcome::Rejected(message) => Some(message.clone()),
-            RefundOutcome::Succeeded => None,
-        };
-        atomic(async {
-            let order = self.orders.lock(refund.order_id).await?;
-            // Webhook bisa lebih dulu menyelesaikan refund ini.
-            if self.orders.refund(refund_id).await?.status != "pending" {
-                return Ok(());
-            }
-            if rejected.is_some() {
-                self.orders.finish_refund(refund_id, false).await
-            } else {
-                self.complete_refund(&order, &refund).await
-            }
-        })
-        .await?;
-        match rejected {
-            Some(message) => Err(AppError::invalid(format!("Refund ditolak Midtrans: {message}"))),
-            None => Ok(()),
-        }
-    }
-
-    /// Cocokkan satu order dengan Midtrans. Dipakai tombol "Cek ke Midtrans", halaman bayar, dan penjadwal.
+    /// Cocokkan satu order dengan DOKU. Dipakai tombol "Cek ke DOKU", halaman bayar, dan penjadwal.
     pub async fn reconcile(&self, order_id: u64) -> Result<(), AppError> {
         let order = self.orders.find(order_id).await?;
-        if let Some(refund) = self.orders.pending_refund(order_id).await? {
-            return self.execute_refund(refund.id).await;
-        }
         if order.access_status == "processing" {
             return atomic(async {
                 let order = self.orders.lock(order_id).await?;
@@ -278,7 +212,12 @@ impl<'a, O: OrderRepository, G: PaymentGateway, A: AccessRepository, P: ProductR
             })
             .await;
         }
-        let event = self.gateway.status(&order.invoice).await?;
+        let event = if order.has_charge {
+            let reference = order.provider_reference.as_deref();
+            self.gateway.status(&order.invoice, reference).await?
+        } else {
+            None
+        };
         if let Some(event) = &event {
             self.settle(event).await?;
         }
