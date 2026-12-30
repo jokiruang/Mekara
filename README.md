@@ -1,5 +1,13 @@
 # Mekara SNBT
 
+<p>
+    <a href="https://www.rust-lang.org"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/logo/rust-dark.svg"><img src=".github/logo/rust.svg" alt="Rust" height="120"></picture></a>
+    &nbsp;&nbsp;&nbsp;&nbsp;
+    <a href="https://laravel.com"><img src=".github/logo/laravel.svg" alt="Laravel" height="120"></a>
+    &nbsp;&nbsp;&nbsp;&nbsp;
+    <a href="https://vuejs.org"><img src=".github/logo/vue.svg" alt="Vue" height="120"></a>
+</p>
+
 Mekara adalah website tryout UTBK-SNBT. Siswa memilih paket, mengerjakan tryout, lalu mempelajari hasil dan pembahasannya. Tim Mekara menyiapkan soal, mengatur penjualan, dan membantu siswa lewat halaman khusus tim yang disebut **panel**.
 
 Dokumen ini ditulis untuk PM dan tim Mekara, tanpa perlu latar belakang teknis. Bagian untuk developer ada di paling bawah.
