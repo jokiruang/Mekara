@@ -23,7 +23,7 @@ const message = computed(() => {
         return {
             icon: 'history',
             lead: 'Menunggu Pembayaran',
-            highlight: 'Scan QRIS-nya, yuk!',
+            highlight: order.value.payment_url ? 'Selesaikan, yuk!' : 'Scan QRIS-nya, yuk!',
             text: 'Setelah pembayaran berhasil, paketmu langsung aktif.',
         };
     }

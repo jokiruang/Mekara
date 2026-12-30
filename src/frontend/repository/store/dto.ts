@@ -32,7 +32,8 @@ export interface StudentOrder {
     refunded_idr: number;
     status: 'pending' | 'paid' | 'expired' | 'failed' | 'refund_pending' | 'refunded' | 'partial_refund';
     access_status: 'none' | 'processing' | 'granted' | 'revoked';
-    qr_url: string | null;
+    qr_content: string | null;
+    payment_url: string | null;
     created_at: string;
     expires_at: string;
     paid_at: string | null;

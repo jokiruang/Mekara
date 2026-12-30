@@ -13,20 +13,22 @@ use crate::backend::access::infrastructure::PgAccessRepository;
 use crate::backend::accounts::http::Operator;
 use crate::backend::accounts::infrastructure::models::User;
 use crate::backend::billing::application::{BillingService, NewRefund, OrderFilter, OrderRepository, OrderView};
-use crate::backend::billing::infrastructure::{MidtransGateway, PgOrderRepository, order_updates, verify_notification};
+use crate::backend::billing::infrastructure::{
+    DokuGateway, PgOrderRepository, WEBHOOK_PATH, order_updates, verify_notification,
+};
 use crate::backend::catalog::application::ProductRepository;
 use crate::backend::catalog::infrastructure::PgProductRepository;
 use crate::shared::http::{ApiResult, body, or_abort, respond};
 use crate::shared::{AppError, PER_PAGE};
 
-const PROVIDER_CHECK_SECONDS: i64 = 5;
+const PROVIDER_CHECK_SECONDS: i64 = 15;
 
-type Billing = BillingService<'static, PgOrderRepository, MidtransGateway, PgAccessRepository, PgProductRepository>;
+type Billing = BillingService<'static, PgOrderRepository, DokuGateway, PgAccessRepository, PgProductRepository>;
 
 pub fn service() -> Billing {
     BillingService::new(
         &PgOrderRepository,
-        &MidtransGateway,
+        &DokuGateway,
         &PgAccessRepository,
         &PgProductRepository,
     )
@@ -59,10 +61,10 @@ pub fn student_routes(route: &mut Router) {
         .middleware(Throttle::per_minute(30).bucket("order-stream"));
 }
 
-/// Tanpa sesi dan CSRF: pengirimnya Midtrans dan dibuktikan lewat signature.
+/// Tanpa sesi dan CSRF: pengirimnya DOKU dan dibuktikan lewat signature.
 pub fn webhook_routes(route: &mut Router) {
     route
-        .post("/webhooks/midtrans", webhook)
+        .post(WEBHOOK_PATH, webhook)
         .without_middleware::<PreventRequestForgery>();
 }
 
@@ -84,7 +86,6 @@ pub struct TransactionQuery {
 struct RefundInput {
     amount: i64,
     reason: String,
-    #[serde(default)]
     reference: String,
 }
 
@@ -134,17 +135,17 @@ async fn refund(Params(id): Params<u64>, auth: Auth<User>, request: Request) -> 
     let operator = Operator::from(&auth, &request).await?;
     let key = request.header("idempotency-key").unwrap_or_default().to_string();
     let input: RefundInput = body(&request)?;
-    let reference = Some(input.reference.trim()).filter(|reference| !reference.is_empty());
+    let reference = input.reference.trim();
     let entry = operator
         .entry("payment.refund")
         .on("order", id)
         .because(&input.reason)
         .with("nominal", input.amount)
-        .with("metode", if reference.is_some() { "manual" } else { "midtrans" });
-    let Json(requested) = operator
+        .with("bukti", reference);
+    operator
         .run(entry, async {
-            let refund_id = service()
-                .request_refund(&NewRefund {
+            service()
+                .record_refund(&NewRefund {
                     order_id: id,
                     idempotency_key: &key,
                     amount_idr: input.amount,
@@ -153,13 +154,9 @@ async fn refund(Params(id): Params<u64>, auth: Auth<User>, request: Request) -> 
                     by: operator.actor.id,
                 })
                 .await?;
-            Ok(ApiResult::ok(refund_id))
+            Ok(ApiResult::ok(id))
         })
-        .await?;
-    let (true, Some(refund_id)) = (requested.ok, requested.id) else {
-        return Ok(Json(requested));
-    };
-    respond(service().execute_refund(refund_id).await.map(|()| ApiResult::ok(id)))
+        .await
 }
 
 async fn import_fees(auth: Auth<User>, request: Request) -> laravel::Result<Json<ApiResult>> {
@@ -208,7 +205,8 @@ async fn history(Authenticated(user): Authenticated<User>) -> laravel::Result<Pa
 async fn show(Params(id): Params<u64>, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let mut order = or_abort(PgOrderRepository.view(id, user.id).await)?;
     // Tagihan yang sempat gagal dibuat dicoba lagi saat halaman bayar dibuka.
-    if order.status == "pending" && order.qr_url.is_none() && service().ensure_charged(id).await.is_ok() {
+    let charged = order.qr_content.is_some() || order.payment_url.is_some();
+    if order.status == "pending" && !charged && service().ensure_charged(id).await.is_ok() {
         order = or_abort(PgOrderRepository.view(id, user.id).await)?;
     }
     head::merge(Head::new().title(&order.invoice));
@@ -221,7 +219,7 @@ async fn status(Params(id): Params<u64>, Authenticated(user): Authenticated<User
 }
 
 /// Mendorong perubahan order ke halaman bayar sampai statusnya final. Webhook membangunkan stream ini seketika;
-/// selain itu Midtrans ditanya berkala, supaya pembayaran tetap terbaca kalau notifikasinya tidak sampai.
+/// selain itu DOKU ditanya berkala, supaya pembayaran tetap terbaca kalau notifikasinya tidak sampai.
 async fn stream(
     Params(id): Params<u64>,
     Authenticated(user): Authenticated<User>,
@@ -258,9 +256,8 @@ async fn changed(updates: &mut Receiver<u64>, id: u64) {
 }
 
 async fn webhook(request: Request) -> laravel::Result<Json<Value>> {
-    let payload: Value = body(&request)?;
-    let Some(event) = or_abort(verify_notification(payload))? else {
-        tracing::warn!(ip = %request.ip(), "notifikasi Midtrans dengan signature salah");
+    let Some(event) = or_abort(verify_notification(&request))? else {
+        tracing::warn!(ip = %request.ip(), "notifikasi DOKU dengan signature salah");
         laravel::abort!(403);
     };
     let outcome = or_abort(service().settle(&event).await)?;

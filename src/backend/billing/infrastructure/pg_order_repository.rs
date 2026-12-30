@@ -14,7 +14,8 @@ async fn load(id: u64) -> Result<Order, AppError> {
     let row = db::query!(
         "SELECT json_build_object('id', id, 'invoice', invoice, 'user_id', user_id, 'product_id', product_id,
             'product_name', product_name, 'amount_idr', amount_idr, 'content_ids', content_ids, 'status', status,
-            'access_status', access_status, 'is_overdue', expires_at <= now(), 'has_charge', qr_url IS NOT NULL,
+            'access_status', access_status, 'is_overdue', expires_at <= now(), 'has_charge', COALESCE(qr_content, payment_url) IS NOT NULL,
+            'expires_at', expires_at, 'provider_reference', provider_reference,
             'reserved_refund_idr', reserved_refund_idr, 'succeeded_refund_idr', succeeded_refund_idr)
          FROM order_summaries WHERE id = {id}"
     )
@@ -71,7 +72,8 @@ impl OrderRepository for PgOrderRepository {
         let row = db::query!(
             "SELECT json_build_object('id', id, 'invoice', invoice, 'product_id', product_id,
                 'product_name', product_name, 'amount_idr', amount_idr, 'refunded_idr', succeeded_refund_idr,
-                'status', display_status, 'access_status', access_status, 'qr_url', qr_url,
+                'status', display_status, 'access_status', access_status, 'qr_content', qr_content,
+                'payment_url', payment_url,
                 'created_at', created_at, 'expires_at', expires_at, 'paid_at', paid_at)
              FROM order_summaries WHERE id = {id} AND user_id = {user_id}"
         )
@@ -85,7 +87,7 @@ impl OrderRepository for PgOrderRepository {
         let rows = db::query!(
             "SELECT COALESCE(json_agg(t), '[]') FROM (
                 SELECT id, invoice, product_id, product_name, amount_idr, succeeded_refund_idr AS refunded_idr,
-                    display_status AS status, access_status, qr_url, created_at, expires_at, paid_at
+                    display_status AS status, access_status, qr_content, payment_url, created_at, expires_at, paid_at
                 FROM order_summaries WHERE user_id = {user_id} ORDER BY id DESC LIMIT 200) t"
         )
         .scalar::<Value>()
@@ -130,7 +132,10 @@ impl OrderRepository for PgOrderRepository {
     }
 
     async fn id_of(&self, invoice: &str) -> Result<Option<u64>, AppError> {
-        Ok(db::query!("SELECT id FROM orders WHERE invoice = {invoice}")
+        Ok(db::query!(
+            "SELECT o.id FROM orders o JOIN payments p ON p.order_id = o.id
+             WHERE o.invoice = {invoice} OR p.provider_reference = {invoice} ORDER BY o.invoice = {invoice} DESC LIMIT 1"
+        )
             .scalar::<u64>()
             .await?)
     }
@@ -141,27 +146,32 @@ impl OrderRepository for PgOrderRepository {
         let invoice = next_code(&prefix).await?;
         let (user_id, product_id) = (order.user_id, order.product_id);
         let (name, kind, amount) = (order.product_name, order.product_kind, order.amount_idr);
+        let minutes = order.payable_minutes;
         let (contents, key) = (serde_json::json!(order.content_ids), order.idempotency_key);
         let id = db::query!(
             "INSERT INTO orders (invoice, user_id, product_id, product_name, product_kind, amount_idr, content_ids,
                 idempotency_key, expires_at)
              VALUES ({invoice}, {user_id}, {product_id}, {name}, {kind}, {amount}, {contents}, {key},
-                now() + interval '15 minutes') RETURNING id"
+                now() + make_interval(mins => {minutes})) RETURNING id"
         )
         .scalar::<u64>()
         .await?
         .ok_or_else(|| AppError::system("order tidak terbuat"))?;
-        db::query!("INSERT INTO payments (order_id) VALUES ({id})")
+        db::query!("INSERT INTO payments (order_id, provider) VALUES ({id}, 'doku')")
             .insert()
             .await?;
         Ok(id)
     }
 
     async fn save_charge(&self, order_id: u64, charge: &Charge) -> Result<(), AppError> {
-        let (reference, qr_url) = (&charge.reference, &charge.qr_url);
+        let (reference, qr_content, payment_url) = match charge {
+            Charge::Qris { reference, qr_content } => (Some(reference), Some(qr_content), None),
+            Charge::Checkout { payment_url } => (None, None, Some(payment_url)),
+        };
         db::query!(
-            "UPDATE payments SET provider_reference = {reference}, qr_url = {qr_url}, provider_status = 'pending',
-                updated_at = now() WHERE order_id = {order_id} AND qr_url IS NULL"
+            "UPDATE payments SET provider_reference = {reference}, qr_content = {qr_content},
+                payment_url = {payment_url}, provider_status = 'pending', updated_at = now()
+             WHERE order_id = {order_id} AND COALESCE(qr_content, payment_url) IS NULL"
         )
         .update()
         .await?;
@@ -213,33 +223,14 @@ impl OrderRepository for PgOrderRepository {
     async fn insert_refund(&self, refund: &NewRefund<'_>) -> Result<u64, AppError> {
         let (order_id, key, amount) = (refund.order_id, refund.idempotency_key, refund.amount_idr);
         let (reason, reference, by) = (refund.reason, refund.reference, refund.by);
-        let method = if reference.is_some() { "manual" } else { "provider" };
         db::query!(
-            "INSERT INTO refunds (order_id, idempotency_key, amount_idr, method, reason, reference, requested_by)
-             VALUES ({order_id}, {key}, {amount}, {method}, {reason}, {reference}, {by}) RETURNING id"
+            "INSERT INTO refunds (order_id, idempotency_key, amount_idr, method, reason, reference, requested_by,
+                status, completed_at)
+             VALUES ({order_id}, {key}, {amount}, 'manual', {reason}, {reference}, {by}, 'succeeded', now()) RETURNING id"
         )
         .scalar::<u64>()
         .await?
         .ok_or_else(|| AppError::system("refund tidak terbuat"))
-    }
-
-    async fn refund(&self, id: u64) -> Result<Refund, AppError> {
-        load_refund(Some(id)).await?.ok_or(AppError::NotFound)
-    }
-
-    async fn pending_refund(&self, order_id: u64) -> Result<Option<Refund>, AppError> {
-        let id = db::query!("SELECT id FROM refunds WHERE order_id = {order_id} AND status = 'pending'")
-            .scalar::<u64>()
-            .await?;
-        load_refund(id).await
-    }
-
-    async fn finish_refund(&self, id: u64, succeeded: bool) -> Result<(), AppError> {
-        let status = if succeeded { "succeeded" } else { "failed" };
-        db::query!("UPDATE refunds SET status = {status}, completed_at = now() WHERE id = {id} AND status = 'pending'")
-            .update()
-            .await?;
-        Ok(())
     }
 
     async fn unsettled(&self) -> Result<Vec<u64>, AppError> {
@@ -247,8 +238,6 @@ impl OrderRepository for PgOrderRepository {
             "SELECT id FROM orders o
              WHERE (o.status = 'pending' AND o.created_at < now() - interval '30 seconds')
                 OR o.access_status = 'processing'
-                OR EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status = 'pending'
-                    AND r.created_at < now() - interval '2 minutes')
              ORDER BY (o.status = 'pending' AND o.expires_at > now()), o.id LIMIT 50"
         )
         .select_as::<u64>()

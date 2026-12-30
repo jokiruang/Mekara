@@ -14,7 +14,7 @@ Per 23 Desember 2026:
 |-|-|
 | Halaman siswa: halaman depan, katalog, ujian, hasil, profil | Selesai dibuat, menunggu diuji tim |
 | Panel untuk Admin dan Superadmin | Selesai dibuat, menunggu diuji tim |
-| Pembayaran QRIS lewat Midtrans | Selesai dibuat, **belum dicoba dengan akun Midtrans asli** |
+| Pembayaran lewat DOKU | Selesai dibuat. Sementara siswa membayar di halaman DOKU sampai QRIS disetujui. **Belum dicoba dengan akun DOKU asli** |
 | Teks Tentang, Syarat & Ketentuan, dan Kebijakan Privasi | Masih draf, menunggu diperiksa PM |
 | Website online | Belum. Rencananya di `mekarasnbt.my.id` |
 
@@ -22,10 +22,11 @@ Per 23 Desember 2026:
 
 Kerjakan dari atas ke bawah. Nomor 1 didahulukan karena menunggu pihak luar.
 
-1. **Urus akun Midtrans.** Midtrans adalah perusahaan yang memproses pembayaran QRIS kita.
-   - Ajukan aktivasi pembayaran QRIS.
-   - Tanyakan ke Midtrans apakah pengembalian uang (refund) QRIS bisa diaktifkan. Kalau belum bisa, refund dilakukan manual lalu dicatat di panel.
-   - Bantu developer mendapatkan akses ke akun Midtrans. Jangan mengirim kunci akses lewat grup chat.
+1. **Urus akun DOKU.** DOKU adalah perusahaan yang memproses pembayaran kita.
+   - Ajukan aktivasi pembayaran QRIS. Selama belum disetujui, siswa membayar di halaman DOKU dengan metode lain yang sudah aktif, misalnya transfer bank.
+   - Refund tidak bisa dari panel. Uangnya dikembalikan lewat transfer atau tiket ke DOKU, lalu dicatat di panel dengan nomor buktinya.
+   - Isi URL notifikasi untuk setiap metode bayar yang aktif di dashboard DOKU: `https://mekarasnbt.my.id/webhooks/doku`. Untuk staging, isi di dashboard sandbox dengan alamat `dev.mekarasnbt.my.id`.
+   - Bantu developer mendapatkan akses ke akun DOKU. Jangan mengirim kunci akses lewat grup chat.
 2. **Periksa teks resmi.** Baca halaman Tentang Mekara, Syarat & Ketentuan, dan Kebijakan Privasi. Perhatikan terutama aturan refund dan data pribadi siswa.
 3. **Tentukan isi jualan.** Siapkan nama paket, harga, isi tiap paket, dan paket mana yang gratis.
 4. **Siapkan soal.** Setiap soal wajib punya kunci jawaban dan pembahasan. Trik cepat boleh dikosongkan.
@@ -41,7 +42,7 @@ flowchart TD
     A[Buka website] --> B[Masuk dengan akun Google]
     B --> C[Isi data diri, sekali saja]
     C --> D{Pilih paket}
-    D -->|Berbayar| E[Bayar dengan QRIS]
+    D -->|Berbayar| E[Bayar lewat DOKU]
     D -->|Gratis| F[Unggah bukti share]
     E --> G[Akses terbuka otomatis]
     F --> H[Admin memeriksa bukti]
@@ -52,7 +53,7 @@ flowchart TD
     J --> I
 ```
 
-**Paket berbayar.** Siswa memindai kode QRIS dengan aplikasi bank atau dompet digital apa pun. Kode berlaku 15 menit. Setelah pembayaran terkonfirmasi, akses terbuka sendiri tanpa perlu dibantu Admin.
+**Paket berbayar.** Siswa menekan Bayar Sekarang, lalu memilih metode di halaman DOKU. Batas waktunya 60 menit. Setelah QRIS disetujui dan dinyalakan, kode QRIS tampil langsung di Mekara dan berlaku 15 menit. Setelah pembayaran terkonfirmasi, akses terbuka sendiri tanpa perlu dibantu Admin.
 
 **Paket gratis.** Siswa membagikan info Mekara ke 5 grup dan ke Instagram Story, lalu mengunggah 6 tangkapan layar. Admin memeriksanya, dan ke siswa kita menjanjikan paling lama 24 jam. Kalau ditolak, siswa melihat alasannya dan boleh mengirim ulang.
 
@@ -128,7 +129,7 @@ Selama ditutup, siswa melihat halaman pemberitahuan dan tidak bisa membeli paket
 - **Berapa kali siswa bisa dapat paket gratis?** Satu kali per akun.
 - **Bisakah satu tryout masuk ke dua produk?** Tidak, supaya siswa tidak membeli isi yang sama dua kali.
 - **Kalau siswa menekan tombol beli berkali-kali?** Tetap hanya jadi satu pesanan.
-- **Bisakah Admin menandai pesanan sebagai lunas?** Tidak. Status lunas hanya datang dari Midtrans.
+- **Bisakah Admin menandai pesanan sebagai lunas?** Tidak. Status lunas hanya datang dari DOKU.
 - **Apa akibat refund?** Refund penuh mencabut akses dari pembelian itu. Refund sebagian tidak.
 - **Kalau soal yang sudah dikerjakan siswa diubah?** Hasil lama siswa tidak ikut berubah. Pengecualiannya hanya koreksi lewat **Laporan Soal**, yang memang menghitung ulang nilai.
 
@@ -155,7 +156,7 @@ Tangkapan layar: (lampirkan)
 
 ## Daftar cek sebelum rilis
 
-- [ ] Akun Midtrans aktif, dan satu pembayaran sungguhan berhasil dicoba
+- [ ] Akun DOKU aktif, dan satu pembayaran sungguhan berhasil dicoba
 - [ ] Cara refund sudah disepakati
 - [ ] Teks Syarat & Ketentuan dan Kebijakan Privasi disetujui
 - [ ] Paket, harga, dan soal sudah lengkap di panel
@@ -175,7 +176,7 @@ Tangkapan layar: (lampirkan)
 | **Draft / Siap** | Masih disusun / sudah boleh dijual |
 | **Klaim** | Permintaan siswa untuk mendapat paket gratis |
 | **Refund** | Pengembalian uang ke siswa |
-| **Midtrans** | Perusahaan yang memproses pembayaran QRIS |
+| **DOKU** | Perusahaan yang memproses pembayaran |
 | **Minka** | Nama admin WhatsApp Mekara |
 
 ## Kontak Mekara
@@ -190,7 +191,7 @@ Tangkapan layar: (lampirkan)
 Dibuat dengan Laravel for Rust, Inertia, Vue, TypeScript, Tailwind, dan PostgreSQL.
 
 ```shell
-cp .env.example .env     # isi database, Google, R2, dan Midtrans
+cp .env.example .env     # isi database, Google, R2, dan DOKU
 npm install
 laravel key:generate
 laravel migrate
