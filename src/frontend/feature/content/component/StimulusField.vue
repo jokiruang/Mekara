@@ -46,7 +46,7 @@ async function addTable(event: Event) {
             <input type="file" accept=".csv,text/csv" class="sr-only" @change="addTable" />
         </label>
         <p v-if="problem" role="alert" class="text-red-600">{{ problem }}</p>
-        <div v-if="stimulus.includes('|')" class="rounded-lg bg-gray-50 p-4">
+        <div v-if="stimulus.includes('|')" class="rounded-lg bg-gray-50/50 p-4">
             <p class="mb-2 text-xs text-gray-400">Tampilan di siswa</p>
             <RichText :text="stimulus" />
         </div>

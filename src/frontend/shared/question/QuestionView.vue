@@ -46,7 +46,7 @@ function optionClass(label: string) {
 
 <template>
     <div class="flex flex-col gap-5 text-base">
-        <RichText v-if="question.stimulus" :text="question.stimulus" class="rounded-lg bg-gray-50 p-4" />
+        <RichText v-if="question.stimulus" :text="question.stimulus" class="rounded-lg bg-gray-50/50 p-4" />
         <img
             v-if="question.image_url"
             :src="question.image_url"
