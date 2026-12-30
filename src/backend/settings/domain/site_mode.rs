@@ -90,7 +90,7 @@ mod tests {
             "/login",
             "/admin/superadmin",
             "/auth/google/callback",
-            "/webhooks/midtrans",
+            "/webhooks/doku",
             "/robots.txt",
             "/build/app.js",
             "/exam/12",

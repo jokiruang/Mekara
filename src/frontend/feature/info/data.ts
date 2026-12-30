@@ -30,7 +30,7 @@ export const infoPages: Record<string, InfoPage> = {
             },
             {
                 heading: 'Pembelian',
-                text: 'Pembayaran memakai QRIS dan bersifat sekali bayar. Akses aktif setelah pembayaran terverifikasi oleh penyedia pembayaran. Setiap tryout bisa dikerjakan 5 kali.',
+                text: 'Pembayaran diproses oleh DOKU dan bersifat sekali bayar. Akses aktif setelah pembayaran terverifikasi oleh penyedia pembayaran. Setiap tryout bisa dikerjakan 5 kali.',
             },
             {
                 heading: 'Refund',
@@ -59,7 +59,7 @@ export const infoPages: Record<string, InfoPage> = {
             },
             {
                 heading: 'Pihak ketiga',
-                text: 'Login memakai Google dan pembayaran diproses oleh Midtrans.',
+                text: 'Login memakai Google dan pembayaran diproses oleh DOKU.',
             },
             {
                 heading: 'Bukti klaim',

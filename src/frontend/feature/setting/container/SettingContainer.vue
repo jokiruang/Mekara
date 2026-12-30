@@ -26,7 +26,7 @@ function done() {
         <p class="text-gray-600">
             Saat menyala, halaman siswa diganti halaman pemeliharaan. Teksnya sudah tetap. Siswa tidak bisa memulai
             ujian baru, checkout, atau mengirim klaim. Panel ini, ujian yang sedang berjalan, dan notifikasi pembayaran
-            Midtrans tetap jalan.
+            DOKU tetap jalan.
         </p>
         <BaseButton class="self-end" :variant="maintenance ? 'primary' : 'danger'" @click="asking = 'maintenance'">
             {{ maintenance ? 'Matikan maintenance' : 'Nyalakan maintenance' }}

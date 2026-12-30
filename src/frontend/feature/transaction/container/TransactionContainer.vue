@@ -116,12 +116,12 @@ function show(index: number) {
                 <DetailRow label="Dibuat">{{ waktu(current.created_at) }}</DetailRow>
                 <DetailRow label="Dibayar">{{ waktu(current.paid_at) }}</DetailRow>
                 <DetailRow label="Hak akses">{{ accessLabel[current.access_status] }}</DetailRow>
-                <DetailRow label="Referensi Midtrans">{{ current.provider_reference ?? '-' }}</DetailRow>
+                <DetailRow label="Referensi DOKU">{{ current.provider_reference ?? '-' }}</DetailRow>
             </dl>
             <ProblemList :problems="problems" />
             <div class="flex justify-end gap-4">
                 <BaseButton variant="outline" icon="refresh" :busy="busy" @click="recheck(current.id)"
-                    >Cek ke Midtrans</BaseButton
+                    >Cek ke DOKU</BaseButton
                 >
                 <BaseButton
                     v-if="current.status === 'paid' || current.status === 'partial_refund'"

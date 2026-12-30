@@ -6,26 +6,30 @@ pub enum OrderStatus {
     Failed,
 }
 
-/// Status menurut Midtrans, sudah disederhanakan.
+/// Status menurut DOKU, sudah disederhanakan. Kedaluwarsa ditentukan jam kita sendiri, bukan DOKU.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderStatus {
     Pending,
     Paid,
-    Expired,
-    Failed,
-    Refunded,
     /// Status yang tidak kita kenal. Dicatat saja, tidak mengubah apa pun.
     Other,
 }
 
 impl ProviderStatus {
-    pub fn from_midtrans(transaction_status: &str, fraud_status: Option<&str>) -> Self {
-        match transaction_status {
-            "settlement" | "capture" if matches!(fraud_status, None | Some("accept")) => Self::Paid,
-            "pending" | "authorize" => Self::Pending,
-            "expire" => Self::Expired,
-            "deny" | "cancel" | "failure" => Self::Failed,
-            "refund" | "partial_refund" => Self::Refunded,
+    pub fn from_notification(status: &str) -> Self {
+        match status {
+            "SUCCESS" => Self::Paid,
+            // Satu percobaan yang gagal tidak menutup pesanan: QR atau halaman bayar yang sama masih bisa dipakai.
+            "PENDING" | "REDIRECT" | "FAILED" | "EXPIRED" | "TIMEOUT" => Self::Pending,
+            _ => Self::Other,
+        }
+    }
+
+    /// Kode standar SNAP: 00 lunas, 01 sampai 03 menunggu, 05 batal, 06 gagal, 07 belum ada.
+    pub fn from_query(code: &str) -> Self {
+        match code {
+            "00" => Self::Paid,
+            "01" | "02" | "03" | "05" | "06" | "07" => Self::Pending,
             _ => Self::Other,
         }
     }
@@ -56,8 +60,6 @@ impl OrderStatus {
     pub fn next(self, provider: ProviderStatus) -> Option<Self> {
         match (self, provider) {
             (Self::Pending | Self::Expired | Self::Failed, ProviderStatus::Paid) => Some(Self::Paid),
-            (Self::Pending, ProviderStatus::Expired) => Some(Self::Expired),
-            (Self::Pending, ProviderStatus::Failed) => Some(Self::Failed),
             _ => None,
         }
     }
@@ -69,13 +71,7 @@ mod tests {
 
     #[test]
     fn status_paid_tidak_pernah_mundur() {
-        for provider in [
-            ProviderStatus::Pending,
-            ProviderStatus::Paid,
-            ProviderStatus::Expired,
-            ProviderStatus::Failed,
-            ProviderStatus::Refunded,
-        ] {
+        for provider in [ProviderStatus::Pending, ProviderStatus::Paid, ProviderStatus::Other] {
             assert_eq!(OrderStatus::Paid.next(provider), None);
         }
     }
@@ -86,14 +82,13 @@ mod tests {
     }
 
     #[test]
-    fn settlement_dengan_fraud_tidak_dianggap_lunas() {
-        assert_eq!(
-            ProviderStatus::from_midtrans("settlement", Some("accept")),
-            ProviderStatus::Paid
-        );
-        assert_eq!(
-            ProviderStatus::from_midtrans("settlement", Some("deny")),
-            ProviderStatus::Other
-        );
+    fn hanya_status_sukses_yang_dianggap_lunas() {
+        assert_eq!(ProviderStatus::from_notification("SUCCESS"), ProviderStatus::Paid);
+        assert_eq!(ProviderStatus::from_notification("FAILED"), ProviderStatus::Pending);
+        assert_eq!(ProviderStatus::from_notification("REFUNDED"), ProviderStatus::Other);
+        assert_eq!(ProviderStatus::from_query("00"), ProviderStatus::Paid);
+        assert_eq!(ProviderStatus::from_query("03"), ProviderStatus::Pending);
+        assert_eq!(ProviderStatus::from_query("04"), ProviderStatus::Other);
+        assert_eq!(ProviderStatus::from_query(""), ProviderStatus::Other);
     }
 }
