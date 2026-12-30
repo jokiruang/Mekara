@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import PreviewContainer from '@/feature/content/container/PreviewContainer.vue';
-import MainLayout from '@/layout/MainLayout.vue';
 import type { PreviewContent } from '@/repository/content/dto';
 
 defineProps<{ content: PreviewContent }>();
 </script>
 
 <template>
-    <MainLayout section="Product & Sales" title="Tryout Management"><PreviewContainer :content="content" /></MainLayout>
+    <div class="min-h-dvh bg-white font-outfit"><PreviewContainer :content="content" /></div>
 </template>
