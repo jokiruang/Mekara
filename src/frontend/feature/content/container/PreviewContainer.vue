@@ -1,18 +1,27 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import BaseSelect from '@/components/ui/BaseSelect.vue';
-import { angka } from '@/lib/format';
+import { computed, reactive, ref, watch } from 'vue';
 import { subtestLabel } from '@/lib/subtest';
 import type { PreviewContent, Question } from '@/repository/content/dto';
-import PageTitle from '@/shared/component/PageTitle.vue';
-import QuestionView from '@/shared/question/QuestionView.vue';
+import type { AnswerDraft } from '@/repository/exam/dto';
+import CenteredMessage from '@/shared/component/CenteredMessage.vue';
+import QuestionWorkspace from '@/shared/question/QuestionWorkspace.vue';
 import RichText from '@/shared/question/RichText.vue';
+import PreviewHeader from '../component/PreviewHeader.vue';
 
 const props = defineProps<{ content: PreviewContent }>();
 const subtest = ref(props.content.sections[0]?.subtest ?? '');
 const reveal = ref(false);
+const index = ref(0);
+const drafts = reactive(new Map<number, AnswerDraft>());
 const options = props.content.sections.map((item) => ({ value: item.subtest, label: subtestLabel[item.subtest] }));
 const section = computed(() => props.content.sections.find((item) => item.subtest === subtest.value));
+const question = computed(() => section.value?.questions[index.value]);
+const questions = computed(() => section.value?.questions.map(asExam) ?? []);
+
+watch(subtest, () => {
+    index.value = 0;
+    drafts.clear();
+});
 
 const asExam = (question: Question, id: number) => ({
     ...question,
@@ -31,31 +40,42 @@ function solution(question: Question) {
     };
     return { options: correct, statements, key: keys[question.kind] };
 }
+function change(patch: Partial<Pick<AnswerDraft, 'answer' | 'flagged'>>) {
+    const current = drafts.get(index.value) ?? { question_id: index.value, answer: null, flagged: false, revision: 0 };
+    drafts.set(index.value, { ...current, ...patch });
+}
 </script>
 
 <template>
-    <PageTitle :title="content.title" subtitle="Tampilan siswa. Preview tidak membuat percobaan atau nilai." />
-    <div class="mb-6 flex flex-wrap items-center gap-4">
-        <div class="w-72"><BaseSelect v-model="subtest" :options="options" label="Subtes" /></div>
-        <label class="flex items-center gap-2 font-medium">
-            <input v-model="reveal" type="checkbox" class="size-4 accent-blue-600" />Tampilkan kunci dan pembahasan
-        </label>
-        <p v-if="section" class="text-gray-600">
-            {{ angka(section.questions.length) }} soal, {{ section.duration_minutes }} menit
-        </p>
-    </div>
-    <div class="flex max-w-4xl flex-col gap-5 font-outfit">
-        <article v-for="(question, index) in section?.questions" :key="`${subtest}-${index}`" class="card">
-            <h2 class="card-title mb-4">Soal {{ index + 1 }}</h2>
-            <QuestionView :question="asExam(question, index)" :solution="reveal ? solution(question) : undefined" />
-            <div v-if="reveal" class="mt-5 flex flex-col gap-3 rounded-lg bg-blue-50 p-4">
-                <p class="font-semibold">Pembahasan</p>
-                <RichText :text="question.explanation" />
-                <template v-if="question.quick_trick">
-                    <p class="font-semibold">Trik Cepat</p>
+    <PreviewHeader
+        v-model:subtest="subtest"
+        v-model:reveal="reveal"
+        :options="options"
+        :minutes="section?.duration_minutes ?? 0"
+    />
+    <main>
+        <QuestionWorkspace
+            v-if="question"
+            :key="subtest"
+            v-model:index="index"
+            :caption="`${content.title}, ${subtestLabel[subtest]}`"
+            :questions="questions"
+            :drafts="drafts"
+            :solution="reveal ? solution(question) : undefined"
+            @answer="change({ answer: $event })"
+            @flag="change({ flagged: !drafts.get(index)?.flagged })"
+        >
+            <template v-if="reveal" #explanation>
+                <section class="rounded-lg bg-blue-50 p-4 text-base">
+                    <h2 class="mb-2 font-semibold">Pembahasan</h2>
+                    <RichText :text="question.explanation" />
+                </section>
+                <section v-if="question.quick_trick" class="rounded-lg bg-yellow-50 p-4 text-base">
+                    <h2 class="mb-2 font-semibold">Trik Cepat</h2>
                     <RichText :text="question.quick_trick" />
-                </template>
-            </div>
-        </article>
-    </div>
+                </section>
+            </template>
+        </QuestionWorkspace>
+        <CenteredMessage v-else lead="Belum ada" highlight="soal" text="Tambahkan soal di subtes ini dulu." />
+    </main>
 </template>

@@ -65,10 +65,7 @@ const { query, goTo, selected, problems, archiving, removal, actions, askRemoval
             <template v-else-if="column === 'product'">{{ row.product ?? '-' }}</template>
             <template v-else-if="column === 'questions'">{{ row.question_count }}</template>
             <template v-else-if="column === 'duration'">{{ row.duration_minutes }} menit</template>
-            <template v-else>
-                <StatusPill :tone="statusTone[row.status]">{{ statusLabel[row.status] }}</StatusPill>
-                <span v-if="row.revising" class="mt-1 block text-xs text-gray-400">ada revisi</span>
-            </template>
+            <StatusPill v-else :tone="statusTone[row.status]">{{ statusLabel[row.status] }}</StatusPill>
         </template>
         <template #actions="{ row }"><RowMenu :label="`Aksi ${row.title}`" :actions="actions(row)" /></template>
     </ReTable>
