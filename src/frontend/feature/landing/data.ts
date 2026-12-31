@@ -27,7 +27,7 @@ export const faqs = [
     },
     {
         question: 'Bagaimana cara mendapatkan paket gratis?',
-        answer: 'Buka paket gratis di katalog, bagikan info Mekara ke 5 grup yang mengizinkan dan ke Instagram Story, lalu unggah buktinya. Admin memvalidasi klaim dalam waktu 24 jam. Satu akun mendapat satu klaim.',
+        answer: 'Buka paket gratis di katalog, join Mekara Community, follow Instagram @mekarasnbt, bagikan poster dan jarkoman ke 3 grup di luar Mekara Community, dan repost postingan Free Tryout ke Instagram Story. Lalu unggah 6 screenshot buktinya. Admin memverifikasi klaim maksimal 1 × 24 jam. Satu akun mendapat satu klaim.',
     },
     {
         question: 'Bagaimana cara membayar?',

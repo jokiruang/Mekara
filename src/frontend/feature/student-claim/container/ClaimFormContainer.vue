@@ -7,7 +7,7 @@ import { submitClaim } from '@/repository/store/action';
 import type { StudentClaim } from '@/repository/store/dto';
 import CenteredMessage from '@/shared/component/CenteredMessage.vue';
 import ProblemList from '@/shared/component/ProblemList.vue';
-import { proofs } from '../data';
+import { proofs, requirements } from '../data';
 
 const props = defineProps<{ product: { id: number; name: string }; claim: StudentClaim | null }>();
 const files = reactive<Record<string, File>>({});
@@ -60,11 +60,29 @@ async function submit() {
             <p>{{ claim.reject_reason }}</p>
             <p class="mt-1">Perbaiki buktinya, lalu kirim lagi.</p>
         </div>
-        <ol class="flex list-decimal flex-col gap-2 pl-5 text-base text-gray-600">
-            <li>Bagikan info Mekara ke 5 grup yang mengizinkan promosi. Jangan bagikan ke grup yang melarangnya.</li>
-            <li>Bagikan juga ke Instagram Story kamu.</li>
-            <li>Unggah tangkapan layarnya di bawah. Format PNG, JPG, atau WebP, maksimal 2 MB per gambar.</li>
-        </ol>
+        <section class="flex flex-col gap-4 text-base text-gray-600">
+            <h2 class="text-lg font-semibold text-gray-800">Syarat Klaim Free Tryout Mekara</h2>
+            <p>Penuhi persyaratan berikut dan unggah bukti berupa screenshot:</p>
+            <ol class="flex list-decimal flex-col gap-3 pl-5">
+                <li v-for="requirement in requirements" :key="requirement.text">
+                    {{ requirement.text }} - <span class="font-medium">{{ requirement.count }} screenshot</span>.
+                    <a
+                        v-if="requirement.link"
+                        :href="requirement.link.href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="font-semibold text-blue-600 hover:underline"
+                        >{{ requirement.link.label }}</a
+                    >
+                </li>
+            </ol>
+            <p class="font-semibold text-gray-800">Total: {{ proofs.length }} screenshot.</p>
+            <p>
+                Pastikan seluruh bukti valid, jelas, dan dapat terbaca. Informasi pribadi anggota grup lain boleh
+                disamarkan. Pengajuan klaim akan diverifikasi oleh admin maksimal 1 × 24 jam setelah dikirim.
+            </p>
+            <p>Ada kendala? Jangan ragu untuk menghubungi MinKara melalui Mekara Community! 💙</p>
+        </section>
         <form class="neo-card flex flex-col gap-5 p-6" @submit.prevent="submit">
             <FileField
                 v-for="proof in proofs"
@@ -74,7 +92,7 @@ async function submit() {
                 @pick="pick(proof.kind, $event)"
             />
             <p class="text-gray-600">
-                Klaim kamu akan divalidasi oleh Admin dalam waktu 24 jam. Bukti hanya dilihat Admin dan dihapus otomatis
+                Format PNG, JPG, atau WebP, maksimal 2 MB per gambar. Bukti hanya dilihat Admin dan dihapus otomatis
                 setelah 90 hari.
             </p>
             <ProblemList :problems="problems" />

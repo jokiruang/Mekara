@@ -33,12 +33,14 @@ pub fn may_revoke(source_kind: &str, is_superadmin: bool) -> Result<(), AppError
     }
 }
 
-pub const PROOF_KINDS: [&str; 6] = ["group_1", "group_2", "group_3", "group_4", "group_5", "ig_story"];
+pub const PROOF_KINDS: [&str; 6] = ["community", "ig_follow", "group_1", "group_2", "group_3", "ig_story"];
 
 pub fn proof_label(kind: &str) -> String {
-    match kind.strip_prefix("group_") {
-        Some(number) => format!("Bukti share grup {number}"),
-        None => "Bukti Instagram Story".into(),
+    match kind {
+        "community" => "Bukti join Mekara Community".into(),
+        "ig_follow" => "Bukti follow Instagram @mekarasnbt".into(),
+        "ig_story" => "Bukti repost ke Instagram Story".into(),
+        _ => format!("Bukti share grup {}", kind.trim_start_matches("group_")),
     }
 }
 
