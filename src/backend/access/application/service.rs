@@ -103,9 +103,7 @@ impl<'a, C: ClaimRepository, A: AccessRepository, P: ProductRepository> ClaimSer
     pub async fn submit(&self, user_id: u64, product_id: u64, proofs: &[NewProof]) -> Result<u64, AppError> {
         self.ensure_can_claim(user_id, product_id).await?;
         if !PROOF_KINDS.iter().all(|kind| proofs.iter().any(|p| p.kind == *kind)) {
-            return Err(AppError::invalid(
-                "Lengkapi 5 bukti share grup dan 1 bukti Instagram Story.",
-            ));
+            return Err(AppError::invalid("Lengkapi keenam screenshot bukti syarat klaim."));
         }
         let offer = self.products.offer(product_id).await?;
         self.claims

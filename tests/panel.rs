@@ -1,8 +1,9 @@
 mod support;
 
 use app::backend::accounts::infrastructure::models::User;
-use laravel::db;
+use laravel::http::client::Attachment;
 use laravel::testing::prelude::*;
+use laravel::{db, storage};
 use serde_json::Value;
 use support::{grant, internal_session, product, ready_content, student, user_with_role};
 
@@ -113,6 +114,36 @@ async fn klaim_disetujui_sekali_dan_admin_tidak_bisa_mencabut_klaim(app: Applica
     assert_eq!(send(&app, &admin, revoke.clone(), body.clone()).await["ok"], false);
     let superadmin = user_with_role("SuperAdmin").await;
     assert_eq!(send(&app, &superadmin, revoke, body).await["ok"], true);
+}
+
+#[laravel::test]
+async fn siswa_mengirim_enam_bukti_klaim(app: Application) {
+    let _storage = storage::fake("local").unwrap();
+    let (admin, siswa) = (user_with_role("admin").await, student().await);
+    let product = product(0, &[ready_content("latihan", &["pu"]).await]).await;
+    let mut request = app.post(format!("/api/claims/{product}").as_str());
+    for kind in ["community", "ig_follow", "group_1", "group_2", "group_3", "ig_story"] {
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        request = request.attach(kind, Attachment::from_data(png, "bukti.png"));
+    }
+    let response = request.acting_as(&siswa).with_session(internal_session()).await;
+    response.assert_ok();
+    assert_eq!(response.json()["ok"], true);
+
+    let kinds = db::query!("SELECT string_agg(kind, ',' ORDER BY kind) FROM claim_proofs")
+        .scalar::<String>()
+        .await
+        .unwrap();
+    assert_eq!(
+        kinds.as_deref(),
+        Some("community,group_1,group_2,group_3,ig_follow,ig_story")
+    );
+    app.get("/admin/claims")
+        .acting_as(&admin)
+        .with_session(internal_session())
+        .await
+        .assert_ok()
+        .assert_see("Bukti join Mekara Community");
 }
 
 #[laravel::test]
