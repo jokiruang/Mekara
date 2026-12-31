@@ -22,15 +22,15 @@ use crate::shared::http::{ApiResult, or_abort, respond};
 #[validate(authenticated)]
 pub struct ProofInput {
     #[validate(required)]
+    community: UploadedFile,
+    #[validate(required)]
+    ig_follow: UploadedFile,
+    #[validate(required)]
     group_1: UploadedFile,
     #[validate(required)]
     group_2: UploadedFile,
     #[validate(required)]
     group_3: UploadedFile,
-    #[validate(required)]
-    group_4: UploadedFile,
-    #[validate(required)]
-    group_5: UploadedFile,
     #[validate(required)]
     ig_story: UploadedFile,
 }
@@ -50,11 +50,11 @@ pub async fn submit(
 ) -> laravel::Result<Json<ApiResult>> {
     let (files, _) = input.into_parts();
     let files = [
+        files.community,
+        files.ig_follow,
         files.group_1,
         files.group_2,
         files.group_3,
-        files.group_4,
-        files.group_5,
         files.ig_story,
     ];
     let service = claim_service();

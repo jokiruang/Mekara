@@ -74,7 +74,7 @@ flowchart TD
     B --> C[Isi data diri, sekali saja]
     C --> D{Pilih paket}
     D -->|Berbayar| E[Bayar lewat DOKU]
-    D -->|Gratis| F[Unggah bukti share]
+    D -->|Gratis| F[Unggah bukti syarat]
     E --> G[Akses terbuka otomatis]
     F --> H[Admin memeriksa bukti]
     H -->|Disetujui| G
@@ -86,7 +86,7 @@ flowchart TD
 
 **Paket berbayar.** Siswa menekan Bayar Sekarang, lalu memilih metode di halaman DOKU. Batas waktunya 60 menit. Setelah QRIS disetujui dan dinyalakan, kode QRIS tampil langsung di Mekara dan berlaku 15 menit. Setelah pembayaran terkonfirmasi, akses terbuka sendiri tanpa perlu dibantu Admin.
 
-**Paket gratis.** Siswa membagikan info Mekara ke 5 grup dan ke Instagram Story, lalu mengunggah 6 tangkapan layar. Admin memeriksanya, dan ke siswa kita menjanjikan paling lama 24 jam. Kalau ditolak, siswa melihat alasannya dan boleh mengirim ulang.
+**Paket gratis.** Siswa join Mekara Community, follow Instagram @mekarasnbt, membagikan poster dan jarkoman ke 3 grup di luar Mekara Community, dan repost postingan Free Tryout ke Instagram Story, lalu mengunggah 6 tangkapan layar. Admin memeriksanya, dan ke siswa kita menjanjikan paling lama 24 jam. Kalau ditolak, siswa melihat alasannya dan boleh mengirim ulang.
 
 **Dua cara mengerjakan tryout lengkap:**
 
